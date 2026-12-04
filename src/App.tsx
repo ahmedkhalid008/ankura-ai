@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Sprout,
   Mic,
@@ -51,10 +51,26 @@ export default function App() {
   const [messages, setMessages] = useState([
     {
       sender: 'ai',
-      text: 'আসসালামু আলাইকুম আব্দুল করিম ভাই! গাজীপুর অঞ্চলের দোআঁশ মাটিতে আপনার বোরো ধানের যেকোনো সমস্যা বা পরামর্শের জন্য প্রশ্ন করুন।',
+      text: `আসসালামু আলাইকুম ${profile.name} ভাই! ${profile.district} অঞ্চলের ${profile.soilType}-তে আপনার ফসলের যেকোনো সমস্যা বা পরামর্শের জন্য প্রশ্ন করুন।`,
       source: 'BARC & DAE Knowledge Base'
     }
   ]);
+
+  // Keep greeting synced when farmer changes name/district/soil
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].sender === 'ai') {
+        return [
+          {
+            sender: 'ai',
+            text: `আসসালামু আলাইকুম ${profile.name} ভাই! ${profile.district} অঞ্চলের ${profile.soilType}-তে আপনার ফসলের যেকোনো সমস্যা বা পরামর্শের জন্য প্রশ্ন করুন।`,
+            source: 'BARC & DAE Knowledge Base'
+          }
+        ];
+      }
+      return prev;
+    });
+  }, [profile.name, profile.district, profile.soilType]);
 
   // Crop Doctor State
   const [selectedSample, setSelectedSample] = useState<'rice' | 'tomato' | 'potato' | null>(null);
@@ -73,21 +89,80 @@ export default function App() {
   // Crop Planner State
   const [selectedSeason, setSelectedSeason] = useState<'Rabi' | 'Kharif-1' | 'Kharif-2'>('Rabi');
 
-  const handleSimulatedVoice = () => {
+  // Text-to-Speech (Browser Native Bangla Voice)
+  const speakBangla = (text: string) => {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'bn-BD';
+      utterance.rate = 0.95;
+      window.speechSynthesis.speak(utterance);
+    }
+  };
+
+  const generateLocalizedReply = (question: string) => {
+    return `${profile.name} ভাই, আপনার "${question}" প্রশ্নের প্রেক্ষিতে (${profile.district} অঞ্চলের ${profile.soilType} ও ${profile.landSize} জমির তথ্য অনুযায়ী): সুষম মাত্রায় জৈব ও রাসায়নিক সার ব্যবহার করুন এবং আগামী ২৪ ঘণ্টায় বৃষ্টির সম্ভাবনা থাকায় এখন কীটনাশক স্প্রে করা থেকে বিরত থাকুন।`;
+  };
+
+  // Real Browser Web Speech API + Automatic Fallback Demo
+  const handleVoiceInput = () => {
+    const SpeechRecognition =
+      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
+      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).webkitSpeechRecognition;
+
+    if (SpeechRecognition) {
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.lang = 'bn-BD';
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+
+        setIsListening(true);
+
+        recognition.onresult = (event: any) => {
+          const spokenText = event.results[0][0].transcript;
+          setIsListening(false);
+          const aiReply = generateLocalizedReply(spokenText);
+          setMessages((prev) => [
+            ...prev,
+            { sender: 'user', text: spokenText, source: 'Live Voice Input (bn-BD)' },
+            { sender: 'ai', text: aiReply, source: 'BARC & DAE Regional Guide' }
+          ]);
+          speakBangla(aiReply);
+        };
+
+        recognition.onerror = () => {
+          setIsListening(false);
+          runFallbackVoiceDemo();
+        };
+
+        recognition.onend = () => {
+          setIsListening(false);
+        };
+
+        recognition.start();
+        return;
+      } catch {
+        setIsListening(false);
+      }
+    }
+
+    runFallbackVoiceDemo();
+  };
+
+  const runFallbackVoiceDemo = () => {
     setIsListening(true);
     setTimeout(() => {
       setIsListening(false);
       const demoQ = 'আমার ধানের পাতা হলুদ হয়ে আগা শুকিয়ে যাচ্ছে, কী করব?';
+      const aiReply = `আপনার ${profile.district}-এর ${profile.soilType} ও বর্তমান আর্দ্র আবহাওয়া অনুযায়ী এটি "ব্যাকটেরিয়াল লিফ ব্লাইট (পাতা পোড়া রোগ)" অথবা নাইট্রোজেনের অভাব হতে পারে। প্রথমে জমির পানি শুকিয়ে ৭ দিন পর বিঘাপ্রতি ৫ কেজি পটাশ সার উপরিপ্রয়োগ করুন।`;
       setMessages((prev) => [
         ...prev,
-        { sender: 'user', text: demoQ, source: 'Voice Input (bn-BD)' },
-        {
-          sender: 'ai',
-          text: `আপনার ${profile.district}-এর ${profile.soilType} ও বর্তমান আর্দ্র আবহাওয়া অনুযায়ী এটি "ব্যাকটেরিয়াল লিফ ব্লাইট (পাতা পোড়া রোগ)" অথবা নাইট্রোজেনের অভাব হতে পারে। প্রথমে জমির পানি শুকিয়ে ৭ দিন পর বিঘাপ্রতি ৫ কেজি পটাশ সার উপরিপ্রয়োগ করুন এবং নিশ্চিত হতে ফসল ডাক্তারে পাতার ছবি তুলুন।`,
-          source: 'BRRI Rice Doctor & DAE Manual (2025)'
-        }
+        { sender: 'user', text: demoQ, source: 'Simulated Voice (bn-BD)' },
+        { sender: 'ai', text: aiReply, source: 'BRRI Rice Doctor & DAE Manual' }
       ]);
-    }, 1400);
+      speakBangla(aiReply);
+    }, 1200);
   };
 
   const handleSendChat = (e: React.FormEvent) => {
@@ -95,14 +170,11 @@ export default function App() {
     if (!chatInput.trim()) return;
     const q = chatInput;
     setChatInput('');
+    const aiReply = generateLocalizedReply(q);
     setMessages((prev) => [
       ...prev,
       { sender: 'user', text: q, source: 'Text Input' },
-      {
-        sender: 'ai',
-        text: `আপনার "${q}" প্রশ্নের প্রেক্ষিতে (${profile.district} ও ${profile.soilType}-এর তথ্য অনুযায়ী): সুষম মাত্রায় জৈব ও রাসায়নিক সার ব্যবহার করুন এবং আগামী ২৪ ঘণ্টায় বৃষ্টির সম্ভাবনা থাকায় এখন স্প্রে করা থেকে বিরত থাকুন।`,
-        source: 'BARC Fertilizer Recommendation Guide'
-      }
+      { sender: 'ai', text: aiReply, source: 'BARC Fertilizer Recommendation Guide' }
     ]);
   };
 
@@ -145,7 +217,7 @@ export default function App() {
           lowConfidence: true
         });
       }
-    }, 1100);
+    }, 900);
   };
 
   const seasonPlans = {
@@ -212,13 +284,12 @@ export default function App() {
       {/* Top Prototype Compliance Banner */}
       <div className="bg-amber-400 text-slate-950 text-xs font-semibold px-4 py-1.5 text-center flex items-center justify-center gap-2">
         <Info className="w-4 h-4 shrink-0" />
-        <span>Aethermind 2026 Round 1 Static UI Prototype (Simulated Demo Data — Team মাটির সাথী)</span>
+        <span>Aethermind 2026 Round 1 Static UI Prototype (Client-Side Interactive Demo — Team মাটির সাথী)</span>
       </div>
 
-      {/* Responsive Top Navigation Bar (Full-width Desktop + Compact Mobile) */}
+      {/* Responsive Top Navigation Bar */}
       <header className="bg-emerald-950 text-white sticky top-0 z-30 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          {/* Brand */}
           <div
             onClick={() => setActiveTab('dashboard')}
             className="flex items-center gap-3 cursor-pointer shrink-0"
@@ -236,7 +307,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Desktop Horizontal Navigation Tabs */}
           <nav className="hidden md:flex items-center gap-1.5 bg-emerald-900/70 p-1.5 rounded-2xl border border-emerald-800">
             {navItems.map((nav) => {
               const Icon = nav.icon;
@@ -258,19 +328,17 @@ export default function App() {
             })}
           </nav>
 
-          {/* Profile Trigger */}
           <button
             onClick={() => setShowProfileModal(!showProfileModal)}
             className="bg-emerald-800 hover:bg-emerald-700 px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-2 border border-emerald-600 transition shrink-0"
           >
             <User className="w-4 h-4 text-emerald-300" />
-            <span className="hidden sm:inline">{profile.name}</span>
-            <span className="sm:hidden">প্রোফাইল</span>
+            <span>{profile.name}</span>
           </button>
         </div>
       </header>
 
-      {/* Dynamic Farmer Profile Context Drawer */}
+      {/* Dynamic Farmer Profile Context Drawer (Now includes Name + Area + Soil + Land Size) */}
       {showProfileModal && (
         <div className="bg-emerald-900 text-white border-b border-emerald-700 shadow-inner">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-3">
@@ -280,12 +348,22 @@ export default function App() {
               </h2>
               <button
                 onClick={() => setShowProfileModal(false)}
-                className="text-xs bg-emerald-800 hover:bg-emerald-700 px-3 py-1 rounded-lg text-emerald-100"
+                className="text-xs bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400 px-3.5 py-1.5 rounded-lg"
               >
-                সম্পন্ন
+                সেভ ও বন্ধ করুন
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div>
+                <label className="text-emerald-200 block mb-1 font-medium">কৃষকের নাম</label>
+                <input
+                  type="text"
+                  value={profile.name}
+                  onChange={(e) => setProfile({ ...profile, name: e.target.value })}
+                  className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
+                  placeholder="আপনার নাম লিখুন"
+                />
+              </div>
               <div>
                 <label className="text-emerald-200 block mb-1 font-medium">জেলা ও অঞ্চল (AEZ)</label>
                 <select
@@ -293,11 +371,12 @@ export default function App() {
                   onChange={(e) => setProfile({ ...profile, district: e.target.value })}
                   className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-2.5 text-white"
                 >
-                  <option>গাজীপুর (AEZ-28)</option>
-                  <option>বগুড়া (AEZ-4)</option>
-                  <option>যশোর (AEZ-11)</option>
-                  <option>সিলেট (AEZ-20)</option>
-                  <option>রংপুর (AEZ-3)</option>
+                  <option value="গাজীপুর (AEZ-28)">গাজীপুর (AEZ-28)</option>
+                  <option value="বগুড়া (AEZ-4)">বগুড়া (AEZ-4)</option>
+                  <option value="যশোর (AEZ-11)">যশোর (AEZ-11)</option>
+                  <option value="সিলেট (AEZ-20)">সিলেট (AEZ-20)</option>
+                  <option value="রংপুর (AEZ-3)">রংপুর (AEZ-3)</option>
+                  <option value="কুমিল্লা (AEZ-19)">কুমিল্লা (AEZ-19)</option>
                 </select>
               </div>
               <div>
@@ -307,9 +386,9 @@ export default function App() {
                   onChange={(e) => setProfile({ ...profile, soilType: e.target.value })}
                   className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-2.5 text-white"
                 >
-                  <option>দোআঁশ মাটি (Loam)</option>
-                  <option>এঁটেল মাটি (Clay)</option>
-                  <option>বেলে দোআঁশ (Sandy Loam)</option>
+                  <option value="দোআঁশ মাটি (Loam)">দোআঁশ মাটি (Loam)</option>
+                  <option value="এঁটেল মাটি (Clay)">এঁটেল মাটি (Clay)</option>
+                  <option value="বেলে দোআঁশ (Sandy Loam)">বেলে দোআঁশ (Sandy Loam)</option>
                 </select>
               </div>
               <div>
@@ -319,9 +398,9 @@ export default function App() {
                   onChange={(e) => setProfile({ ...profile, landSize: e.target.value })}
                   className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-2.5 text-white"
                 >
-                  <option>১ বিঘা (৩৩ শতাংশ)</option>
-                  <option>২ বিঘা (৬৬ শতাংশ)</option>
-                  <option>৫ বিঘা (১.৬৫ একর)</option>
+                  <option value="১ বিঘা (৩৩ শতাংশ)">১ বিঘা (৩৩ শতাংশ)</option>
+                  <option value="২ বিঘা (৬৬ শতাংশ)">২ বিঘা (৬৬ শতাংশ)</option>
+                  <option value="৫ বিঘা (১.৬৫ একর)">৫ বিঘা (১.৬৫ একর)</option>
                 </select>
               </div>
             </div>
@@ -333,9 +412,7 @@ export default function App() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10">
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
-            {/* Top Grid: Weather Hero + Quick AI Actions */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Weather & Unified Alert Hero (7 cols on desktop) */}
               <div
                 onClick={() => setActiveTab('weather')}
                 className="lg:col-span-7 bg-gradient-to-br from-teal-900 via-emerald-900 to-emerald-950 text-white rounded-3xl p-6 shadow-lg cursor-pointer hover:shadow-xl transition flex flex-col justify-between"
@@ -361,12 +438,11 @@ export default function App() {
                 <div className="mt-5 bg-amber-400/20 border border-amber-300/40 rounded-2xl p-3.5 text-xs sm:text-sm flex items-start gap-3">
                   <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
                   <span>
-                    <strong>Unified AI পরামর্শ:</strong> আগামী ২৪ ঘণ্টায় ভারী বৃষ্টির সম্ভাবনা আছে। আজ জমিতে সেচ ও কীটনাশক স্প্রে বন্ধ রাখুন এবং নিষ্কাশন নালা পরিষ্কার রাখুন।
+                    <strong>Unified AI পরামর্শ ({profile.name}):</strong> {profile.district} অঞ্চলে আগামী ২৪ ঘণ্টায় ভারী বৃষ্টির সম্ভাবনা আছে। আজ জমিতে সেচ ও কীটনাশক স্প্রে বন্ধ রাখুন।
                   </span>
                 </div>
               </div>
 
-              {/* Primary AI Action Cards (5 cols on desktop) */}
               <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
                 <button
                   onClick={() => setActiveTab('assistant')}
@@ -402,7 +478,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Bottom Grid: Smart Crop Planner + Grounding Info */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
               <div
                 onClick={() => setActiveTab('planner')}
@@ -420,9 +495,9 @@ export default function App() {
                   <ArrowRight className="w-5 h-5 text-slate-400" />
                 </div>
                 <p className="text-xs sm:text-sm text-slate-600 mt-3 leading-relaxed">
-                  আপনার <strong>{profile.district}</strong> অঞ্চলের <strong>{profile.soilType}</strong> ও{' '}
-                  <strong>{profile.landSize}</strong> জমির জন্য উচ্চফলনশীল{' '}
-                  <span className="text-emerald-700 font-bold">BRRI dhan89</span> (আনুমানিক লাভ ২২,৫০০ টাকা/বিঘা) এবং{' '}
+                  <strong>{profile.name}</strong>-এর <strong>{profile.district}</strong> অঞ্চলের{' '}
+                  <strong>{profile.soilType}</strong> ও <strong>{profile.landSize}</strong> জমির জন্য{' '}
+                  <span className="text-emerald-700 font-bold">BRRI dhan89</span> এবং{' '}
                   <span className="text-emerald-700 font-bold">BARI Sarisha-14</span> সবচেয়ে উপযুক্ত।
                 </p>
               </div>
@@ -433,7 +508,7 @@ export default function App() {
                   <span>Evidence-Based কৃষি নিরাপত্তা</span>
                 </div>
                 <p className="text-xs sm:text-sm text-emerald-900/80 leading-relaxed">
-                  সব কৃষি পরামর্শ <strong>BARC</strong> ও <strong>কৃষি সম্প্রসারণ অধিদপ্তর (DAE)</strong>-এর অনুমোদিত গাইডলাইন দ্বারা যাচাইকৃত। কনফিডেন্স কম হলে স্বয়ংক্রিয়ভাবে কৃষি কর্মকর্তার পরামর্শ নেওয়ার নির্দেশনা দেওয়া হয়।
+                  সব কৃষি পরামর্শ <strong>BARC</strong> ও <strong>কৃষি সম্প্রসারণ অধিদপ্তর (DAE)</strong>-এর অনুমোদিত গাইডলাইন দ্বারা যাচাইকৃত।
                 </p>
               </div>
             </div>
@@ -447,7 +522,7 @@ export default function App() {
                 <ShieldCheck className="w-4 h-4 text-emerald-700" /> RAG সক্রিয়: BARC & DAE কৃষি তথ্যভাণ্ডার
               </span>
               <span className="bg-white px-2.5 py-0.5 rounded-full border border-emerald-200 text-xs font-medium">
-                {profile.district} • {profile.soilType}
+                {profile.name} • {profile.district} • {profile.soilType}
               </span>
             </div>
 
@@ -465,9 +540,12 @@ export default function App() {
                   <div className="mt-2.5 pt-2 border-t border-black/10 flex items-center justify-between text-[11px] opacity-80">
                     <span>সূত্র: {m.source}</span>
                     {m.sender === 'ai' && (
-                      <span className="flex items-center gap-1 text-emerald-700 font-semibold cursor-pointer">
+                      <button
+                        onClick={() => speakBangla(m.text)}
+                        className="flex items-center gap-1 text-emerald-700 font-semibold hover:underline"
+                      >
                         <Volume2 className="w-3.5 h-3.5" /> অডিও শুনুন
-                      </span>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -477,7 +555,7 @@ export default function App() {
             <div className="p-4 bg-white border-t border-slate-200 space-y-3">
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <button
-                  onClick={handleSimulatedVoice}
+                  onClick={handleVoiceInput}
                   className={`px-5 py-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition shrink-0 ${
                     isListening
                       ? 'bg-red-600 text-white animate-pulse'
@@ -485,7 +563,7 @@ export default function App() {
                   }`}
                 >
                   <Mic className="w-4 h-4" />
-                  {isListening ? 'শুনছি... কথা বলুন' : 'বাংলা ভয়েস প্রশ্ন (Demo)'}
+                  {isListening ? 'শুনছি... বাংলায় কথা বলুন' : 'বাংলায় কথা বলুন (Voice)'}
                 </button>
 
                 <form onSubmit={handleSendChat} className="flex-1 flex gap-2">
@@ -511,7 +589,6 @@ export default function App() {
 
         {activeTab === 'doctor' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left Sample Selector */}
             <div className="lg:col-span-5 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 h-fit">
               <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
                 <Camera className="w-5 h-5 text-amber-600" /> AI ফসল ডাক্তার (Leaf Diagnosis)
@@ -574,7 +651,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Right Result Viewer */}
             <div className="lg:col-span-7">
               {!scanResult && !isScanning && (
                 <div className="bg-white border border-dashed border-slate-300 rounded-3xl p-10 text-center text-slate-500 space-y-2">
@@ -642,8 +718,8 @@ export default function App() {
               <div>
                 <h2 className="font-bold text-slate-900 text-lg">স্মার্ট ফসল ও লাভজনকতা পরিকল্পনা</h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                  অঞ্চল: <strong>{profile.district}</strong> | মাটি: <strong>{profile.soilType}</strong> | জমি:{' '}
-                  <strong>{profile.landSize}</strong>
+                  কৃষক: <strong>{profile.name}</strong> | অঞ্চল: <strong>{profile.district}</strong> | মাটি:{' '}
+                  <strong>{profile.soilType}</strong> | জমি: <strong>{profile.landSize}</strong>
                 </p>
               </div>
 
@@ -720,7 +796,7 @@ export default function App() {
             </div>
 
             <div className="lg:col-span-7 space-y-4">
-              <h3 className="font-bold text-slate-900 text-lg">AI কৃষি আবহাওয়া নির্দেশিকা</h3>
+              <h3 className="font-bold text-slate-900 text-lg">AI কৃষি আবহাওয়া নির্দেশিকা ({profile.district})</h3>
               <div className="bg-amber-50 border border-amber-300 rounded-2xl p-5 text-xs sm:text-sm space-y-1.5">
                 <strong className="text-amber-900 flex items-center gap-2 text-sm sm:text-base">
                   <AlertTriangle className="w-5 h-5 text-amber-600" /> স্প্রে সতর্কতা (Spraying Alert)
