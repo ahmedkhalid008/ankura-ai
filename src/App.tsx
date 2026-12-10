@@ -14,23 +14,52 @@ import {
   User,
   Home,
   Sparkles,
-  Info,
   ArrowRight,
   Droplets,
   Wind,
   Sun,
   Layers,
-  TrendingUp
+  TrendingUp,
+  PlaySquare,
+  Store,
+  Satellite,
+  Wallet,
+  Calculator,
+  Radar,
+  PhoneCall,
+  Search,
+  PlusCircle,
+  Tractor
 } from 'lucide-react';
 
-type Tab = 'dashboard' | 'assistant' | 'doctor' | 'planner' | 'weather';
+type Tab =
+  | 'dashboard'
+  | 'assistant'
+  | 'doctor'
+  | 'agritube'
+  | 'bazar'
+  | 'satellite'
+  | 'khata'
+  | 'fertilizer'
+  | 'radar'
+  | 'planner'
+  | 'weather';
 
 interface FarmerProfile {
   name: string;
   district: string;
   landSize: string;
+  bighaCount: number;
   soilType: string;
   primaryCrop: string;
+}
+
+interface ExpenseEntry {
+  id: number;
+  title: string;
+  category: string;
+  amount: number;
+  date: string;
 }
 
 export default function App() {
@@ -41,11 +70,12 @@ export default function App() {
     name: 'আব্দুল করিম',
     district: 'গাজীপুর (AEZ-28)',
     landSize: '২ বিঘা (৬৬ শতাংশ)',
+    bighaCount: 2,
     soilType: 'দোআঁশ মাটি (Loam)',
     primaryCrop: 'বোরো ধান (BRRI dhan89)'
   });
 
-  // Assistant State
+  // 1. AI Assistant State
   const [chatInput, setChatInput] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [messages, setMessages] = useState([
@@ -56,7 +86,6 @@ export default function App() {
     }
   ]);
 
-  // Keep greeting synced when farmer changes name/district/soil
   useEffect(() => {
     setMessages((prev) => {
       if (prev.length === 1 && prev[0].sender === 'ai') {
@@ -72,7 +101,7 @@ export default function App() {
     });
   }, [profile.name, profile.district, profile.soilType]);
 
-  // Crop Doctor State
+  // 2. Crop Doctor State
   const [selectedSample, setSelectedSample] = useState<'rice' | 'tomato' | 'potato' | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanResult, setScanResult] = useState<null | {
@@ -86,10 +115,100 @@ export default function App() {
     lowConfidence?: boolean;
   }>(null);
 
-  // Crop Planner State
+  // 3. AgriTube State (Agriculture-Only Video Filter)
+  const [tubeSearch, setTubeSearch] = useState('ধান চাষ ও রোগ দমন');
+  const [tubeCategory, setTubeCategory] = useState<'all' | 'disease' | 'fertilizer' | 'modern'>('all');
+  const [tubeError, setTubeError] = useState('');
+  const [activeVideoId, setActiveVideoId] = useState('h6fcK_fRYaI');
+
+  const curatedAgriVideos = [
+    {
+      id: 'h6fcK_fRYaI',
+      title: 'আধুনিক পদ্ধতিতে বোরো ধান চাষ ও সুষম সার ব্যবস্থাপনা | কৃষি তথ্য সার্ভিস (AIS)',
+      channel: 'কৃষি তথ্য সার্ভিস (AIS Bangladesh)',
+      category: 'fertilizer',
+      duration: '০৮:৪৫'
+    },
+    {
+      id: 'ysz5S6PUM-U',
+      title: 'ধানের পাতা পোড়া (BLB) ও বাদামি দাগ রোগ দমনের কার্যকর উপায় | BRRI নির্দেশিকা',
+      channel: 'BRRI Rice Knowledge Bank',
+      category: 'disease',
+      duration: '০৬:২০'
+    },
+    {
+      id: 'jNQXAC9IVRw',
+      title: 'টমেটো ও আলুর নাবি ধ্বসা (Late Blight) রোগ প্রতিরোধে জৈব ও নিরাপদ বালাইনাশক',
+      channel: 'BARI Krishi Projukti',
+      category: 'disease',
+      duration: '০৭:১৫'
+    },
+    {
+      id: 'aqz-KE-bpKQ',
+      title: 'সরিষা ও ভুট্টার উচ্চফলনশীল জাত চাষ করে বিঘাপ্রতি দ্বিগুণ লাভের কৌশল',
+      channel: 'Deepto Krishi',
+      category: 'modern',
+      duration: '১০:১০'
+    }
+  ];
+
+  const handleTubeSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const agriKeywords = ['ধান', 'ফসল', 'সার', 'রোগ', 'পোকা', 'মাটি', 'বীজ', 'চাষ', 'কৃষি', 'টমেটো', 'আলু', 'সবজি', 'rice', 'crop', 'soil', 'farming'];
+    const isAgri = agriKeywords.some((kw) => tubeSearch.toLowerCase().includes(kw));
+    if (!isAgri) {
+      setTubeError('AgriTube গার্ডরেইল: শুধুমাত্র কৃষি, ফসল, মাটি ও রোগবালাই বিষয়ক ভিডিও অনুসন্ধান করা যাবে।');
+      return;
+    }
+    setTubeError('');
+  };
+
+  // 4. Krishi Khata (Voice/Text Expense Ledger) State
+  const [expenses, setExpenses] = useState<ExpenseEntry[]>([
+    { id: 1, title: 'উন্নত মানের বোরো ধানের বীজ ক্রয়', category: 'বীজ', amount: 1800, date: '০২ ডিসেম্বর' },
+    { id: 2, title: 'জমি চাষ ও পাওয়ার টিলার ভাড়া', category: 'যন্ত্র ও শ্রম', amount: 3200, date: '০৫ ডিসেম্বর' },
+    { id: 3, title: 'ইউরিয়া ও টিএসপি সার প্রয়োগ', category: 'সার', amount: 2450, date: '০৯ ডিসেম্বর' }
+  ]);
+  const [khataInput, setKhataInput] = useState('');
+
+  const handleAddExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!khataInput.trim()) return;
+    const numMatch = khataInput.match(/\d+/);
+    const parsedAmount = numMatch ? parseInt(numMatch[0], 10) : 1000;
+    const cat = khataInput.includes('সার')
+      ? 'সার'
+      : khataInput.includes('বীজ')
+      ? 'বীজ'
+      : khataInput.includes('সেচ') || khataInput.includes('পানি')
+      ? 'সেচ'
+      : 'অন্যান্য কৃষি খরচ';
+
+    setExpenses((prev) => [
+      {
+        id: Date.now(),
+        title: khataInput,
+        category: cat,
+        amount: parsedAmount,
+        date: 'আজ'
+      },
+      ...prev
+    ]);
+    setKhataInput('');
+  };
+
+  // 5. BARC Smart Fertilizer Calculator State
+  const [fertCrop, setFertCrop] = useState<'boro' | 'potato' | 'mustard'>('boro');
+  const fertPerBigha = {
+    boro: { name: 'বোরো ধান (BRRI dhan89)', urea: 36, tsp: 14, mop: 18, gypsum: 12, zinc: 1.5 },
+    potato: { name: 'আলু (BARI Alu-25)', urea: 42, tsp: 28, mop: 34, gypsum: 15, zinc: 2.0 },
+    mustard: { name: 'সরিষা (BARI Sarisha-14)', urea: 28, tsp: 20, mop: 12, gypsum: 18, zinc: 1.0 }
+  }[fertCrop];
+
+  // 6. Crop Planner State
   const [selectedSeason, setSelectedSeason] = useState<'Rabi' | 'Kharif-1' | 'Kharif-2'>('Rabi');
 
-  // Text-to-Speech (Browser Native Bangla Voice)
+  // Native Bangla TTS
   const speakBangla = (text: string) => {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
@@ -101,10 +220,9 @@ export default function App() {
   };
 
   const generateLocalizedReply = (question: string) => {
-    return `${profile.name} ভাই, আপনার "${question}" প্রশ্নের প্রেক্ষিতে (${profile.district} অঞ্চলের ${profile.soilType} ও ${profile.landSize} জমির তথ্য অনুযায়ী): সুষম মাত্রায় জৈব ও রাসায়নিক সার ব্যবহার করুন এবং আগামী ২৪ ঘণ্টায় বৃষ্টির সম্ভাবনা থাকায় এখন কীটনাশক স্প্রে করা থেকে বিরত থাকুন।`;
+    return `${profile.name} ভাই, আপনার "${question}" প্রশ্নের প্রেক্ষিতে (${profile.district} অঞ্চলের ${profile.soilType} ও ${profile.landSize} জমির তথ্য অনুযায়ী): BARC গাইডলাইন অনুযায়ী সুষম সার প্রয়োগ করুন এবং আগামী ২৪ ঘণ্টায় বৃষ্টির সম্ভাবনা থাকায় এখন কীটনাশক স্প্রে করা থেকে বিরত থাকুন।`;
   };
 
-  // Real Browser Web Speech API + Automatic Fallback Demo
   const handleVoiceInput = () => {
     const SpeechRecognition =
       (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
@@ -115,8 +233,6 @@ export default function App() {
         const recognition = new SpeechRecognition();
         recognition.lang = 'bn-BD';
         recognition.interimResults = false;
-        recognition.maxAlternatives = 1;
-
         setIsListening(true);
 
         recognition.onresult = (event: any) => {
@@ -135,18 +251,13 @@ export default function App() {
           setIsListening(false);
           runFallbackVoiceDemo();
         };
-
-        recognition.onend = () => {
-          setIsListening(false);
-        };
-
+        recognition.onend = () => setIsListening(false);
         recognition.start();
         return;
       } catch {
         setIsListening(false);
       }
     }
-
     runFallbackVoiceDemo();
   };
 
@@ -155,14 +266,14 @@ export default function App() {
     setTimeout(() => {
       setIsListening(false);
       const demoQ = 'আমার ধানের পাতা হলুদ হয়ে আগা শুকিয়ে যাচ্ছে, কী করব?';
-      const aiReply = `আপনার ${profile.district}-এর ${profile.soilType} ও বর্তমান আর্দ্র আবহাওয়া অনুযায়ী এটি "ব্যাকটেরিয়াল লিফ ব্লাইট (পাতা পোড়া রোগ)" অথবা নাইট্রোজেনের অভাব হতে পারে। প্রথমে জমির পানি শুকিয়ে ৭ দিন পর বিঘাপ্রতি ৫ কেজি পটাশ সার উপরিপ্রয়োগ করুন।`;
+      const aiReply = `আপনার ${profile.district}-এর ${profile.soilType} ও বর্তমান আর্দ্র আবহাওয়া অনুযায়ী এটি "ব্যাকটেরিয়াল লিফ ব্লাইট" বা নাইট্রোজেনের অভাব হতে পারে। প্রথমে জমির পানি শুকিয়ে ৭ দিন পর বিঘাপ্রতি ৫ কেজি পটাশ সার উপরিপ্রয়োগ করুন।`;
       setMessages((prev) => [
         ...prev,
         { sender: 'user', text: demoQ, source: 'Simulated Voice (bn-BD)' },
         { sender: 'ai', text: aiReply, source: 'BRRI Rice Doctor & DAE Manual' }
       ]);
       speakBangla(aiReply);
-    }, 1200);
+    }, 1000);
   };
 
   const handleSendChat = (e: React.FormEvent) => {
@@ -217,7 +328,7 @@ export default function App() {
           lowConfidence: true
         });
       }
-    }, 900);
+    }, 800);
   };
 
   const seasonPlans = {
@@ -272,34 +383,38 @@ export default function App() {
   };
 
   const navItems: { id: Tab; label: string; icon: React.ElementType }[] = [
-    { id: 'dashboard', label: 'হোম ড্যাশবোর্ড', icon: Home },
+    { id: 'dashboard', label: 'হোম', icon: Home },
     { id: 'assistant', label: 'AI সহায়ক', icon: Mic },
     { id: 'doctor', label: 'ফসল ডাক্তার', icon: Camera },
-    { id: 'planner', label: 'ফসল পরিকল্পনা', icon: Calendar },
-    { id: 'weather', label: 'আবহাওয়া ও ঝুঁকি', icon: CloudRain }
+    { id: 'agritube', label: 'AgriTube', icon: PlaySquare },
+    { id: 'bazar', label: 'বাজারদর', icon: Store },
+    { id: 'satellite', label: 'স্যাটেলাইট', icon: Satellite },
+    { id: 'khata', label: 'কৃষি খাতা', icon: Wallet },
+    { id: 'fertilizer', label: 'সার হিসাব', icon: Calculator },
+    { id: 'radar', label: 'রোগ রাডার', icon: Radar },
+    { id: 'planner', label: 'পরিকল্পনা', icon: Calendar },
+    { id: 'weather', label: 'আবহাওয়া', icon: CloudRain }
   ];
+
+  const totalExpense = expenses.reduce((sum, item) => sum + item.amount, 0);
+  const estimatedGrossRevenue = profile.bighaCount * 34000;
+  const netEstimatedProfit = estimatedGrossRevenue - totalExpense;
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col">
-      {/* Top Prototype Compliance Banner */}
-      <div className="bg-amber-400 text-slate-950 text-xs font-semibold px-4 py-1.5 text-center flex items-center justify-center gap-2">
-        <Info className="w-4 h-4 shrink-0" />
-        <span>Aethermind 2026 Round 1 Static UI Prototype (Client-Side Interactive Demo — Team মাটির সাথী)</span>
-      </div>
-
-      {/* Responsive Top Navigation Bar */}
+      {/* Top Header */}
       <header className="bg-emerald-950 text-white sticky top-0 z-30 shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <div
             onClick={() => setActiveTab('dashboard')}
-            className="flex items-center gap-3 cursor-pointer shrink-0"
+            className="flex items-center gap-2.5 cursor-pointer shrink-0"
           >
             <div className="bg-emerald-500/20 p-2 rounded-xl border border-emerald-400/30">
               <Sprout className="w-6 h-6 text-emerald-300" />
             </div>
             <div>
-              <h1 className="text-lg sm:text-xl font-bold leading-tight tracking-tight">
-                ANKURA AI <span className="text-emerald-300 text-sm font-medium">(অঙ্কুর AI)</span>
+              <h1 className="text-lg font-bold leading-tight tracking-tight">
+                ANKURA AI <span className="text-emerald-300 text-xs font-medium">(অঙ্কুর AI)</span>
               </h1>
               <p className="text-[11px] text-emerald-200 hidden sm:flex items-center gap-1">
                 <MapPin className="w-3 h-3" /> {profile.district} • {profile.soilType}
@@ -307,7 +422,18 @@ export default function App() {
             </div>
           </div>
 
-          <nav className="hidden md:flex items-center gap-1.5 bg-emerald-900/70 p-1.5 rounded-2xl border border-emerald-800">
+          <button
+            onClick={() => setShowProfileModal(!showProfileModal)}
+            className="bg-emerald-800 hover:bg-emerald-700 px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-2 border border-emerald-600 transition shrink-0"
+          >
+            <User className="w-4 h-4 text-emerald-300" />
+            <span>{profile.name} ({profile.bighaCount} বিঘা)</span>
+          </button>
+        </div>
+
+        {/* Scrollable Feature Pill Navigation Bar */}
+        <div className="bg-emerald-900/90 border-t border-emerald-800">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {navItems.map((nav) => {
               const Icon = nav.icon;
               const active = activeTab === nav.id;
@@ -315,40 +441,32 @@ export default function App() {
                 <button
                   key={nav.id}
                   onClick={() => setActiveTab(nav.id)}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition shrink-0 ${
                     active
-                      ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                      : 'text-emerald-100 hover:bg-emerald-800/80'
+                      ? 'bg-emerald-400 text-slate-950 shadow-sm'
+                      : 'text-emerald-100 hover:bg-emerald-800'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-3.5 h-3.5" />
                   <span>{nav.label}</span>
                 </button>
               );
             })}
-          </nav>
-
-          <button
-            onClick={() => setShowProfileModal(!showProfileModal)}
-            className="bg-emerald-800 hover:bg-emerald-700 px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-2 border border-emerald-600 transition shrink-0"
-          >
-            <User className="w-4 h-4 text-emerald-300" />
-            <span>{profile.name}</span>
-          </button>
+          </div>
         </div>
       </header>
 
-      {/* Dynamic Farmer Profile Context Drawer (Now includes Name + Area + Soil + Land Size) */}
+      {/* Dynamic Farmer Profile Context Drawer */}
       {showProfileModal && (
         <div className="bg-emerald-900 text-white border-b border-emerald-700 shadow-inner">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-3">
             <div className="flex justify-between items-center">
               <h2 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
-                <Layers className="w-4 h-4" /> কৃষক ও জমির তথ্য পরিবর্তন করুন (Dynamic Farm Context)
+                <Layers className="w-4 h-4" /> কৃষক ও জমির তথ্য পরিবর্তন করুন (সব মডিউলে স্বয়ংক্রিয়ভাবে আপডেট হবে)
               </h2>
               <button
                 onClick={() => setShowProfileModal(false)}
-                className="text-xs bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400 px-3.5 py-1.5 rounded-lg"
+                className="text-xs bg-emerald-400 text-slate-950 font-bold hover:bg-emerald-300 px-3.5 py-1.5 rounded-lg"
               >
                 সেভ ও বন্ধ করুন
               </button>
@@ -360,8 +478,7 @@ export default function App() {
                   type="text"
                   value={profile.name}
                   onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                  className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
-                  placeholder="আপনার নাম লিখুন"
+                  className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-2.5 text-white"
                 />
               </div>
               <div>
@@ -392,15 +509,23 @@ export default function App() {
                 </select>
               </div>
               <div>
-                <label className="text-emerald-200 block mb-1 font-medium">জমির পরিমাণ</label>
+                <label className="text-emerald-200 block mb-1 font-medium">জমির পরিমাণ (বিঘা)</label>
                 <select
-                  value={profile.landSize}
-                  onChange={(e) => setProfile({ ...profile, landSize: e.target.value })}
+                  value={profile.bighaCount}
+                  onChange={(e) => {
+                    const b = Number(e.target.value);
+                    setProfile({
+                      ...profile,
+                      bighaCount: b,
+                      landSize: `${b} বিঘা (${b * 33} শতাংশ)`
+                    });
+                  }}
                   className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-2.5 text-white"
                 >
-                  <option value="১ বিঘা (৩৩ শতাংশ)">১ বিঘা (৩৩ শতাংশ)</option>
-                  <option value="২ বিঘা (৬৬ শতাংশ)">২ বিঘা (৬৬ শতাংশ)</option>
-                  <option value="৫ বিঘা (১.৬৫ একর)">৫ বিঘা (১.৬৫ একর)</option>
+                  <option value={1}>১ বিঘা (৩৩ শতাংশ)</option>
+                  <option value={2}>২ বিঘা (৬৬ শতাংশ)</option>
+                  <option value={3}>৩ বিঘা (১ একর)</option>
+                  <option value={5}>৫ বিঘা (১.৬৫ একর)</option>
                 </select>
               </div>
             </div>
@@ -408,8 +533,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Responsive Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10">
+      {/* Main Content Container */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {/* ==================== 1. DASHBOARD ==================== */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -448,14 +574,12 @@ export default function App() {
                   onClick={() => setActiveTab('assistant')}
                   className="bg-white border-2 border-emerald-600 rounded-3xl p-5 text-left shadow-sm hover:bg-emerald-50/70 transition flex items-center gap-4"
                 >
-                  <div className="bg-emerald-100 w-14 h-14 rounded-2xl flex items-center justify-center text-emerald-700 shrink-0">
-                    <Mic className="w-7 h-7" />
+                  <div className="bg-emerald-100 w-12 h-12 rounded-2xl flex items-center justify-center text-emerald-700 shrink-0">
+                    <Mic className="w-6 h-6" />
                   </div>
                   <div className="flex-1">
-                    <h3 className="font-bold text-slate-900 text-base sm:text-lg">AI কৃষি অ্যাসিস্ট্যান্ট</h3>
-                    <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                      বাংলায় কথা বলে বা লিখে যেকোনো কৃষি পরামর্শ নিন
-                    </p>
+                    <h3 className="font-bold text-slate-900 text-base">AI কৃষি অ্যাসিস্ট্যান্ট</h3>
+                    <p className="text-xs text-slate-600 mt-0.5">বাংলায় কথা বলে কৃষি পরামর্শ নিন</p>
                   </div>
                   <ArrowRight className="w-5 h-5 text-emerald-700 shrink-0" />
                 </button>
@@ -464,59 +588,593 @@ export default function App() {
                   onClick={() => setActiveTab('doctor')}
                   className="bg-white border-2 border-amber-500 rounded-3xl p-5 text-left shadow-sm hover:bg-amber-50/70 transition flex items-center gap-4"
                 >
-                  <div className="bg-amber-100 w-14 h-14 rounded-2xl flex items-center justify-center text-amber-700 shrink-0">
-                    <Camera className="w-7 h-7" />
+                  <div className="bg-amber-100 w-12 h-12 rounded-2xl flex items-center justify-center text-amber-700 shrink-0">
+                    <Camera className="w-6 h-6" />
                   </div>
                   <div className="flex-1">
-                    <h3 className="font-bold text-slate-900 text-base sm:text-lg">AI ফসল ডাক্তার</h3>
-                    <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                      আক্রান্ত পাতার ছবি তুলে রোগ ও অনুমোদিত প্রতিকার জানুন
-                    </p>
+                    <h3 className="font-bold text-slate-900 text-base">AI ফসল ডাক্তার</h3>
+                    <p className="text-xs text-slate-600 mt-0.5">পাতার ছবি দিয়ে রোগ ও প্রতিকার জানুন</p>
                   </div>
                   <ArrowRight className="w-5 h-5 text-amber-600 shrink-0" />
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-              <div
-                onClick={() => setActiveTab('planner')}
-                className="md:col-span-7 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm cursor-pointer hover:border-emerald-500 transition"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="bg-emerald-100 p-2 rounded-xl text-emerald-800">
-                      <TrendingUp className="w-5 h-5" />
-                    </div>
-                    <h3 className="font-bold text-slate-900 text-base sm:text-lg">
-                      স্মার্ট ফসল পরিকল্পনা ও লাভজনকতা (রবি মৌসুম)
-                    </h3>
+            {/* Quick Access Grid for All 6 New Modules */}
+            <div>
+              <h2 className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3">
+                স্মার্ট কৃষি টুলস ও ইন্টেলিজেন্স মডিউলসমূহ
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div
+                  onClick={() => setActiveTab('agritube')}
+                  className="bg-white border border-slate-200 hover:border-red-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="bg-red-100 text-red-700 p-2.5 rounded-xl">
+                      <PlaySquare className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-bold bg-red-50 text-red-700 px-2.5 py-0.5 rounded-full">
+                      100% Agri-Filtered
+                    </span>
                   </div>
-                  <ArrowRight className="w-5 h-5 text-slate-400" />
+                  <h3 className="font-bold text-slate-900">AgriTube (কৃষি ভিডিও টিউটোরিয়াল)</h3>
+                  <p className="text-xs text-slate-600">
+                    শুধুমাত্র AIS, BARI ও BRRI অনুমোদিত বাংলা কৃষি প্রশিক্ষণ ভিডিও।
+                  </p>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-600 mt-3 leading-relaxed">
-                  <strong>{profile.name}</strong>-এর <strong>{profile.district}</strong> অঞ্চলের{' '}
-                  <strong>{profile.soilType}</strong> ও <strong>{profile.landSize}</strong> জমির জন্য{' '}
-                  <span className="text-emerald-700 font-bold">BRRI dhan89</span> এবং{' '}
-                  <span className="text-emerald-700 font-bold">BARI Sarisha-14</span> সবচেয়ে উপযুক্ত।
-                </p>
+
+                <div
+                  onClick={() => setActiveTab('bazar')}
+                  className="bg-white border border-slate-200 hover:border-emerald-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="bg-emerald-100 text-emerald-700 p-2.5 rounded-xl">
+                      <Store className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full">
+                      DAM Live Rates
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-slate-900">AgriBazar (দৈনিক বাজারদর)</h3>
+                  <p className="text-xs text-slate-600">
+                    মধ্যস্বত্বভোগী এড়াতে জেলাভিত্তিক পাইকারি দাম ও বিক্রির সেরা সময়।
+                  </p>
+                </div>
+
+                <div
+                  onClick={() => setActiveTab('satellite')}
+                  className="bg-white border border-slate-200 hover:border-sky-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="bg-sky-100 text-sky-700 p-2.5 rounded-xl">
+                      <Satellite className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-bold bg-sky-50 text-sky-700 px-2.5 py-0.5 rounded-full">
+                      Sentinel-2 NDVI
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-slate-900">Satellite Field Health Watch</h3>
+                  <p className="text-xs text-slate-600">
+                    স্যাটেলাইট ইমেজ দিয়ে খালি চোখে ধরার আগেই ফসলের চাপ ও পানির ঘাটতি শনাক্ত।
+                  </p>
+                </div>
+
+                <div
+                  onClick={() => setActiveTab('khata')}
+                  className="bg-white border border-slate-200 hover:border-indigo-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="bg-indigo-100 text-indigo-700 p-2.5 rounded-xl">
+                      <Wallet className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-bold bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full">
+                      Voice ROI Ledger
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-slate-900">কৃষি খাতা (খরচ ও লাভের হিসাব)</h3>
+                  <p className="text-xs text-slate-600">
+                    সার, বীজ ও সেচের খরচ লিখে রাখুন এবং প্রতি মণ ধানের উৎপাদন খরচ জানুন।
+                  </p>
+                </div>
+
+                <div
+                  onClick={() => setActiveTab('fertilizer')}
+                  className="bg-white border border-slate-200 hover:border-teal-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="bg-teal-100 text-teal-700 p-2.5 rounded-xl">
+                      <Calculator className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-bold bg-teal-50 text-teal-700 px-2.5 py-0.5 rounded-full">
+                      BARC AEZ Formula
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-slate-900">স্মার্ট সার ক্যালকুলেটর</h3>
+                  <p className="text-xs text-slate-600">
+                    জমির মাপ ও মাটির ধরন অনুযায়ী ইউরিয়া, টিএসপি ও এমওপি সারের নিখুঁত কেজি হিসাব।
+                  </p>
+                </div>
+
+                <div
+                  onClick={() => setActiveTab('radar')}
+                  className="bg-white border border-slate-200 hover:border-orange-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="bg-orange-100 text-orange-700 p-2.5 rounded-xl">
+                      <Radar className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-bold bg-orange-50 text-orange-700 px-2.5 py-0.5 rounded-full">
+                      5 km Early Warning
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-slate-900">Community Pest Radar & যন্ত্র</h3>
+                  <p className="text-xs text-slate-600">
+                    আশেপাশের ৫ কি.মি. জমিতে ছড়িয়ে পড়া রোগের আগাম সতর্কতা ও কৃষি কর্মকর্তা যোগাযোগ।
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 2. AGRITUBE (AGRI-ONLY YOUTUBE) ==================== */}
+        {activeTab === 'agritube' && (
+          <div className="space-y-6">
+            <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <PlaySquare className="w-6 h-6 text-red-600" /> AgriTube — শুধুমাত্র যাচাইকৃত কৃষি ভিডিও
+                  </h2>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    সাধারণ ইউটিউবের অপ্রাসঙ্গিক ভিডিও ব্লক করে শুধুমাত্র AIS, BARI, BRRI ও কৃষি বিশেষজ্ঞদের ভিডিও দেখানো হয়।
+                  </p>
+                </div>
+
+                <form onSubmit={handleTubeSearch} className="flex gap-2 w-full md:w-96">
+                  <input
+                    type="text"
+                    value={tubeSearch}
+                    onChange={(e) => setTubeSearch(e.target.value)}
+                    placeholder="ফসল বা রোগের নাম লিখুন (যেমন: ধান, টমেটো)..."
+                    className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Search className="w-4 h-4" /> খুঁজুন
+                  </button>
+                </form>
               </div>
 
-              <div className="md:col-span-5 bg-emerald-50 border border-emerald-200 rounded-3xl p-6 flex flex-col justify-center gap-3">
-                <div className="flex items-center gap-2.5 text-emerald-900 font-bold text-sm sm:text-base">
-                  <ShieldCheck className="w-6 h-6 text-emerald-700 shrink-0" />
-                  <span>Evidence-Based কৃষি নিরাপত্তা</span>
+              {tubeError && (
+                <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs p-3 rounded-xl flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>{tubeError}</span>
                 </div>
-                <p className="text-xs sm:text-sm text-emerald-900/80 leading-relaxed">
-                  সব কৃষি পরামর্শ <strong>BARC</strong> ও <strong>কৃষি সম্প্রসারণ অধিদপ্তর (DAE)</strong>-এর অনুমোদিত গাইডলাইন দ্বারা যাচাইকৃত।
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'all', label: 'সব কৃষি ভিডিও' },
+                  { id: 'disease', label: 'রোগ ও পোকা দমন' },
+                  { id: 'fertilizer', label: 'সার ও মাটি ব্যবস্থাপনা' },
+                  { id: 'modern', label: 'আধুনিক লাভজনক চাষ' }
+                ].map((cat) => (
+                  <button
+                    key={cat.id}
+                    onClick={() => setTubeCategory(cat.id as any)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${
+                      tubeCategory === cat.id
+                        ? 'bg-red-600 text-white border-red-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-red-50'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 bg-slate-900 rounded-3xl overflow-hidden shadow-md">
+                <div className="aspect-video w-full">
+                  <iframe
+                    className="w-full h-full"
+                    src={`https://www.youtube-nocookie.com/embed/${activeVideoId}?rel=0`}
+                    title="AgriTube Verified Player"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
+                <div className="p-4 text-white flex items-center justify-between text-xs">
+                  <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-full font-semibold">
+                    Verified Agri-Channel Only
+                  </span>
+                  <span className="text-slate-400">No Distracting Recommendations</span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 space-y-3">
+                {curatedAgriVideos
+                  .filter((v) => tubeCategory === 'all' || v.category === tubeCategory)
+                  .map((video) => (
+                    <div
+                      key={video.id}
+                      onClick={() => setActiveVideoId(video.id)}
+                      className={`p-4 rounded-2xl border cursor-pointer transition flex items-start gap-3 ${
+                        activeVideoId === video.id
+                          ? 'bg-red-50 border-red-400'
+                          : 'bg-white border-slate-200 hover:border-red-300'
+                      }`}
+                    >
+                      <img
+                        src={`https://img.youtube.com/vi/${video.id}/mqdefault.jpg`}
+                        alt={video.title}
+                        className="w-28 h-16 object-cover rounded-xl shrink-0 bg-slate-200"
+                      />
+                      <div className="space-y-1">
+                        <h4 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2">
+                          {video.title}
+                        </h4>
+                        <p className="text-[11px] text-emerald-700 font-semibold">{video.channel}</p>
+                        <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded text-slate-600">
+                          সময়: {video.duration}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 3. AGRIBAZAR (MARKET INTELLIGENCE) ==================== */}
+        {activeTab === 'bazar' && (
+          <div className="space-y-6">
+            <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Store className="w-6 h-6 text-emerald-700" /> AgriBazar — দৈনিক পাইকারি বাজারদর ({profile.district})
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  কৃষি বিপণন অধিদপ্তর (DAM)-এর পাইকারি দর ও ৭ দিনের মূল্য প্রবণতা বিশ্লেষণ
+                </p>
+              </div>
+              <span className="bg-emerald-100 text-emerald-900 text-xs font-bold px-3.5 py-1.5 rounded-full">
+                আপডেট: আজ সকাল ৯:০০টা
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[
+                {
+                  crop: 'বোরো ধান (মিনিকেট / BRRI-89)',
+                  localPrice: '১,৩২০ টাকা / মণ',
+                  wholesalePrice: '১,৪৫০ টাকা / মণ',
+                  trend: '+৬.৫% বাড়তির দিকে',
+                  advice: '৩–৪ দিন অপেক্ষা করে সরাসরি পাইকারি আড়তে বিক্রি করলে মণে ১৩০ টাকা বেশি পাবেন।',
+                  badgeColor: 'bg-emerald-100 text-emerald-800'
+                },
+                {
+                  crop: 'আলু (ডায়মন্ড / কার্ডিনাল)',
+                  localPrice: '৩৮ টাকা / কেজি',
+                  wholesalePrice: '৪৪ টাকা / কেজি',
+                  trend: 'স্থিতিশীল (Stable)',
+                  advice: 'বর্তমান বাজারদর লাভজনক—পর্যায়ক্রমে হিমাগার থেকে বের করে বিক্রি শুরু করুন।',
+                  badgeColor: 'bg-sky-100 text-sky-800'
+                },
+                {
+                  crop: 'পাকা টমেটো (হাইব্রিড)',
+                  localPrice: '৪৫ টাকা / কেজি',
+                  wholesalePrice: '৫৬ টাকা / কেজি',
+                  trend: '+১২% চাহিদা বেশি',
+                  advice: 'ঢাকা ও বিভাগীয় পাইকারি বাজারে চাহিদা বেশি—সমবায় ট্রাকে পাঠালে সর্বোচ্চ লাভ হবে।',
+                  badgeColor: 'bg-amber-100 text-amber-800'
+                }
+              ].map((item, idx) => (
+                <div key={idx} className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                  <div className="flex justify-between items-start gap-2">
+                    <h3 className="font-bold text-slate-900 text-base">{item.crop}</h3>
+                    <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 ${item.badgeColor}`}>
+                      {item.trend}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                      <span className="text-slate-500 block">স্থানীয় হাট দর</span>
+                      <strong className="text-slate-900 text-sm">{item.localPrice}</strong>
+                    </div>
+                    <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-200">
+                      <span className="text-emerald-700 block">পাইকারি আড়ত দর</span>
+                      <strong className="text-emerald-950 text-sm">{item.wholesalePrice}</strong>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed">
+                    <strong>AI বিক্রয় পরামর্শ:</strong> {item.advice}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 4. SATELLITE NDVI WATCH ==================== */}
+        {activeTab === 'satellite' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-6 bg-slate-900 text-white rounded-3xl p-6 shadow-md space-y-4">
+              <div className="flex justify-between items-center">
+                <div>
+                  <span className="text-xs text-sky-300 font-semibold">Sentinel-2 (10m Resolution)</span>
+                  <h2 className="text-lg font-bold">স্যাটেলাইট ফসল স্বাস্থ্য ম্যাপ ({profile.district})</h2>
+                </div>
+                <Satellite className="w-8 h-8 text-sky-400" />
+              </div>
+
+              {/* Visual Simulated 4x4 NDVI Field Grid */}
+              <div className="grid grid-cols-4 gap-2 p-3 bg-slate-950 rounded-2xl border border-slate-800">
+                {[
+                  { zone: 'A1', ndvi: '0.82', status: 'সুস্থ', color: 'bg-emerald-600' },
+                  { zone: 'A2', ndvi: '0.79', status: 'সুস্থ', color: 'bg-emerald-600' },
+                  { zone: 'A3', ndvi: '0.76', status: 'সুস্থ', color: 'bg-emerald-500' },
+                  { zone: 'A4', ndvi: '0.54', status: 'পানির চাপ', color: 'bg-amber-500' },
+                  { zone: 'B1', ndvi: '0.84', status: 'সুস্থ', color: 'bg-emerald-600' },
+                  { zone: 'B2', ndvi: '0.41', status: 'রোগ/ঘাটতি', color: 'bg-red-500' },
+                  { zone: 'B3', ndvi: '0.77', status: 'সুস্থ', color: 'bg-emerald-500' },
+                  { zone: 'B4', ndvi: '0.61', status: 'হালকা চাপ', color: 'bg-amber-500' }
+                ].map((cell) => (
+                  <div
+                    key={cell.zone}
+                    className={`${cell.color} rounded-xl p-3 text-center text-white shadow-inner`}
+                  >
+                    <div className="text-xs font-bold">জোন {cell.zone}</div>
+                    <div className="text-[11px] opacity-90">NDVI: {cell.ndvi}</div>
+                    <div className="text-[10px] mt-0.5 bg-black/25 rounded px-1">{cell.status}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-3 text-xs pt-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-full bg-emerald-500" /> সবুজ: সুস্থ ফসল (NDVI &gt; 0.70)
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-full bg-amber-500" /> হলুদ: আর্দ্রতা ঘাটতি
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-full bg-red-500" /> লাল: রোগ/সার ঘাটতির ঝুঁকি
+                </span>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+              <h3 className="font-bold text-slate-900 text-lg">স্যাটেলাইট বিশ্লেষণ ও করণীয়</h3>
+              <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-xs sm:text-sm space-y-1">
+                <strong className="text-red-900">১. উত্তর-পশ্চিম অংশে (জোন B2) ক্লোরোফিল কমে গেছে (NDVI 0.41):</strong>
+                <p className="text-slate-700">
+                  খালি চোখে পাতা হলুদ হওয়ার আগেই স্যাটেলাইটে নাইট্রোজেন ঘাটতি বা প্রাথমিক পোকার আক্রমণ ধরা পড়েছে। আজই জোন B2 সরেজমিনে পরীক্ষা করে ফসল ডাক্তারে পাতার ছবি তুলুন।
+                </p>
+              </div>
+              <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-xs sm:text-sm space-y-1">
+                <strong className="text-sky-900">২. গড় জমির স্বাস্থ্য স্কোর: ৭৮% (ভালো)</strong>
+                <p className="text-slate-700">
+                  আপনার {profile.landSize} জমির ৮০% অংশে গাছের বৃদ্ধি স্বাভাবিক রয়েছে। পরবর্তী স্যাটেলাইট আপডেট পাওয়া যাবে ৩ দিন পর।
                 </p>
               </div>
             </div>
           </div>
         )}
 
+        {/* ==================== 5. KRISHI KHATA (FARM LEDGER & ROI) ==================== */}
+        {activeTab === 'khata' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-5 space-y-4">
+              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
+                  <Wallet className="w-5 h-5 text-indigo-600" /> ডিজিটাল কৃষি খাতা ({profile.landSize})
+                </h2>
+
+                <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
+                  <div className="bg-red-50 border border-red-200 p-3 rounded-2xl">
+                    <span className="text-red-700 block">মোট খরচ</span>
+                    <strong className="text-red-950 text-sm">{totalExpense.toLocaleString()} ৳</strong>
+                  </div>
+                  <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl">
+                    <span className="text-emerald-700 block">সম্ভাব্য বিক্রি</span>
+                    <strong className="text-emerald-950 text-sm">{estimatedGrossRevenue.toLocaleString()} ৳</strong>
+                  </div>
+                  <div className="bg-indigo-50 border border-indigo-200 p-3 rounded-2xl">
+                    <span className="text-indigo-700 block">নিট লাভ</span>
+                    <strong className="text-indigo-950 text-sm">{netEstimatedProfit.toLocaleString()} ৳</strong>
+                  </div>
+                </div>
+
+                <form onSubmit={handleAddExpense} className="space-y-2.5 pt-2">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    নতুন খরচ যোগ করুন (যেমন: "পটাশ সার বাবদ ৯৫০ টাকা"):
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={khataInput}
+                      onChange={(e) => setKhataInput(e.target.value)}
+                      placeholder="খরচের বিবরণ ও টাকা লিখুন..."
+                      className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1"
+                    >
+                      <PlusCircle className="w-4 h-4" /> যোগ
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-3">
+              <h3 className="font-bold text-slate-900 text-base">সাম্প্রতিক খরচের তালিকা</h3>
+              <div className="space-y-2.5">
+                {expenses.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs sm:text-sm"
+                  >
+                    <div>
+                      <div className="font-bold text-slate-900">{item.title}</div>
+                      <span className="text-[11px] text-slate-500">
+                        ক্যাটাগরি: {item.category} • {item.date}
+                      </span>
+                    </div>
+                    <span className="font-bold text-red-700 bg-red-50 px-3 py-1 rounded-full border border-red-200">
+                      - {item.amount.toLocaleString()} ৳
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 6. BARC SMART FERTILIZER CALCULATOR ==================== */}
+        {activeTab === 'fertilizer' && (
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
+                  <Calculator className="w-6 h-6 text-teal-700" /> BARC সুষম সার ক্যালকুলেটর
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  অঞ্চল: <strong>{profile.district}</strong> | মাটি: <strong>{profile.soilType}</strong> | মোট জমি:{' '}
+                  <strong>{profile.landSize}</strong>
+                </p>
+              </div>
+
+              <div className="flex gap-2">
+                {[
+                  { id: 'boro', label: 'বোরো ধান' },
+                  { id: 'potato', label: 'আলু' },
+                  { id: 'mustard', label: 'সরিষা' }
+                ].map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => setFertCrop(c.id as any)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold border ${
+                      fertCrop === c.id
+                        ? 'bg-teal-700 text-white border-teal-700'
+                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-center">
+              {[
+                { name: 'ইউরিয়া (Urea)', kg: fertPerBigha.urea * profile.bighaCount, note: '৩ কিস্তিতে উপরিপ্রয়োগ' },
+                { name: 'টিএসপি (TSP)', kg: fertPerBigha.tsp * profile.bighaCount, note: 'শেষ চাষের সময় সম্পূর্ণ' },
+                { name: 'এমওপি / পটাশ (MoP)', kg: fertPerBigha.mop * profile.bighaCount, note: '২ কিস্তিতে প্রয়োগ' },
+                { name: 'জিপসাম (Gypsum)', kg: fertPerBigha.gypsum * profile.bighaCount, note: 'জমি তৈরির সময়' },
+                { name: 'দস্তা / জিংক (Zinc)', kg: fertPerBigha.zinc * profile.bighaCount, note: 'চারা রোপণের আগে' }
+              ].map((f, i) => (
+                <div key={i} className="bg-teal-50/70 border border-teal-200 rounded-2xl p-4 space-y-1">
+                  <span className="text-xs font-semibold text-teal-800 block">{f.name}</span>
+                  <div className="text-2xl font-extrabold text-teal-950">{f.kg} কেজি</div>
+                  <span className="text-[11px] text-slate-600 block">{f.note}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 7. COMMUNITY PEST RADAR & KRISHI JONTRO ==================== */}
+        {activeTab === 'radar' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-6 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+              <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
+                <Radar className="w-6 h-6 text-orange-600" /> Community Pest Radar (৫ কি.মি. সতর্কতা)
+              </h2>
+              <p className="text-xs text-slate-600">
+                আপনার <strong>{profile.district}</strong> এলাকার ৫ কি.মি. ব্যাসার্ধে অন্য কৃষকদের ফসল ডাক্তার স্ক্যানে শনাক্ত হওয়া রোগ:
+              </p>
+
+              <div className="space-y-3">
+                <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-xs space-y-1">
+                  <div className="flex justify-between font-bold text-red-900">
+                    <span>⚠️ ধানের বাদামি দাগ রোগ (Brown Spot)</span>
+                    <span>দূরত্ব: ২.৪ কি.মি. উত্তর</span>
+                  </div>
+                  <p className="text-slate-700">
+                    গত ২৪ ঘণ্টায় ৪টি জমিতে শনাক্ত হয়েছে। আগাম সতর্কতা হিসেবে জমির আইল পরিষ্কার রাখুন।
+                  </p>
+                </div>
+
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs space-y-1">
+                  <div className="flex justify-between font-bold text-amber-900">
+                    <span>⚠️ টমেটোর নাবি ধ্বসা (Late Blight)</span>
+                    <span>দূরত্ব: ৪.১ কি.মি. পূর্ব</span>
+                  </div>
+                  <p className="text-slate-700">
+                    কুয়াশাচ্ছন্ন আবহাওয়ায় দ্রুত ছড়াতে পারে—আগাম ছত্রাকনাশক প্রস্তুতি রাখুন।
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+              <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
+                <Tractor className="w-6 h-6 text-emerald-700" /> নিকটস্থ কৃষি কর্মকর্তা ও যন্ত্রপাতি ডিরেক্টরি
+              </h2>
+              <div className="space-y-3 text-xs">
+                {[
+                  {
+                    role: 'উপ-সহকারী কৃষি কর্মকর্তা (SAAO)',
+                    name: 'মোঃ সাইফুল ইসলাম (ব্লক-বি, ' + profile.district + ')',
+                    phone: '০১৭০০-০০০০০১',
+                    tag: 'সরকারি পরামর্শ (ফ্রি)'
+                  },
+                  {
+                    role: 'কম্বাইন হারভেস্টার ভাড়া কেন্দ্র',
+                    name: 'মাটির সাথী এগ্রো মেশিনারি সার্ভিস',
+                    phone: '০১৮০০-০০০০০২',
+                    tag: 'ভর্তুকি মূল্যে বুকিং'
+                  },
+                  {
+                    role: 'নিকটস্থ হিমাগার (Cold Storage)',
+                    name: 'পদ্মা মাল্টিপারপাস কোল্ড স্টোরেজ (৩.৫ কি.মি.)',
+                    phone: '০১৯০০-০০০০০৩',
+                    tag: '১২০ বস্তা খালি আছে'
+                  }
+                ].map((c, idx) => (
+                  <div
+                    key={idx}
+                    className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <span className="text-[11px] font-bold text-emerald-700">{c.role}</span>
+                      <div className="font-bold text-slate-900 text-sm">{c.name}</div>
+                      <span className="text-[11px] text-slate-500">{c.tag}</span>
+                    </div>
+                    <a
+                      href={`tel:${c.phone}`}
+                      className="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 shrink-0"
+                    >
+                      <PhoneCall className="w-3.5 h-3.5" /> কল করুন
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 8. AI ASSISTANT ==================== */}
         {activeTab === 'assistant' && (
-          <div className="max-w-4xl mx-auto bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden flex flex-col h-[74vh]">
+          <div className="max-w-4xl mx-auto bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden flex flex-col h-[72vh]">
             <div className="bg-emerald-50 border-b border-emerald-200 px-5 py-3 text-xs sm:text-sm text-emerald-900 flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-700" /> RAG সক্রিয়: BARC & DAE কৃষি তথ্যভাণ্ডার
@@ -530,7 +1188,7 @@ export default function App() {
               {messages.map((m, idx) => (
                 <div
                   key={idx}
-                  className={`p-4 rounded-2xl text-sm sm:text-base max-w-[85%] sm:max-w-[75%] ${
+                  className={`p-4 rounded-2xl text-sm max-w-[85%] ${
                     m.sender === 'user'
                       ? 'bg-emerald-800 text-white ml-auto rounded-br-none'
                       : 'bg-white border border-slate-200 text-slate-800 mr-auto rounded-bl-none shadow-sm'
@@ -552,101 +1210,81 @@ export default function App() {
               ))}
             </div>
 
-            <div className="p-4 bg-white border-t border-slate-200 space-y-3">
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <button
-                  onClick={handleVoiceInput}
-                  className={`px-5 py-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition shrink-0 ${
-                    isListening
-                      ? 'bg-red-600 text-white animate-pulse'
-                      : 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                  }`}
-                >
-                  <Mic className="w-4 h-4" />
-                  {isListening ? 'শুনছি... বাংলায় কথা বলুন' : 'বাংলায় কথা বলুন (Voice)'}
-                </button>
+            <div className="p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row gap-2.5">
+              <button
+                onClick={handleVoiceInput}
+                className={`px-5 py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition shrink-0 ${
+                  isListening ? 'bg-red-600 text-white animate-pulse' : 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                }`}
+              >
+                <Mic className="w-4 h-4" />
+                {isListening ? 'শুনছি... বাংলায় বলুন' : 'বাংলায় কথা বলুন (Voice)'}
+              </button>
 
-                <form onSubmit={handleSendChat} className="flex-1 flex gap-2">
-                  <input
-                    type="text"
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="এখানে বাংলায় আপনার কৃষি প্রশ্ন লিখুন..."
-                    className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
-                  />
-                  <button
-                    type="submit"
-                    className="bg-slate-900 hover:bg-slate-800 text-white px-5 rounded-xl flex items-center justify-center gap-1.5 text-sm font-semibold"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span className="hidden sm:inline">পাঠান</span>
-                  </button>
-                </form>
-              </div>
+              <form onSubmit={handleSendChat} className="flex-1 flex gap-2">
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="এখানে বাংলায় আপনার কৃষি প্রশ্ন লিখুন..."
+                  className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="bg-slate-900 hover:bg-slate-800 text-white px-5 rounded-xl flex items-center justify-center gap-1.5 text-sm font-semibold"
+                >
+                  <Send className="w-4 h-4" /> পাঠান
+                </button>
+              </form>
             </div>
           </div>
         )}
 
+        {/* ==================== 9. AI CROP DOCTOR ==================== */}
         {activeTab === 'doctor' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 h-fit">
               <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
                 <Camera className="w-5 h-5 text-amber-600" /> AI ফসল ডাক্তার (Leaf Diagnosis)
               </h2>
-              <p className="text-xs sm:text-sm text-slate-600">
-                প্রোটোটাইপ ডেমো দেখতে নিচের যেকোনো একটি নমুনা ফসলের পাতা নির্বাচন করে AI রোগ নির্ণয় পরীক্ষা করুন:
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3 pt-1">
+              <div className="space-y-3">
                 <button
                   onClick={() => runSimulatedScan('rice')}
-                  className={`p-4 rounded-2xl border text-left transition flex items-center justify-between ${
-                    selectedSample === 'rice'
-                      ? 'bg-emerald-800 text-white border-emerald-800'
-                      : 'bg-slate-50 hover:bg-emerald-50 border-slate-200'
+                  className={`w-full p-4 rounded-2xl border text-left transition flex items-center justify-between ${
+                    selectedSample === 'rice' ? 'bg-emerald-800 text-white' : 'bg-slate-50 hover:bg-emerald-50'
                   }`}
                 >
                   <div>
                     <div className="font-bold text-sm">🌾 ধানের পাতা (Rice Leaf)</div>
-                    <div className={`text-xs mt-0.5 ${selectedSample === 'rice' ? 'text-emerald-200' : 'text-slate-500'}`}>
-                      বাদামি দাগ রোগের নমুনা (High Confidence)
-                    </div>
+                    <div className="text-xs opacity-80">বাদামি দাগ রোগের নমুনা (92% Confidence)</div>
                   </div>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  <ArrowRight className="w-4 h-4" />
                 </button>
 
                 <button
                   onClick={() => runSimulatedScan('tomato')}
-                  className={`p-4 rounded-2xl border text-left transition flex items-center justify-between ${
-                    selectedSample === 'tomato'
-                      ? 'bg-emerald-800 text-white border-emerald-800'
-                      : 'bg-slate-50 hover:bg-emerald-50 border-slate-200'
+                  className={`w-full p-4 rounded-2xl border text-left transition flex items-center justify-between ${
+                    selectedSample === 'tomato' ? 'bg-emerald-800 text-white' : 'bg-slate-50 hover:bg-emerald-50'
                   }`}
                 >
                   <div>
                     <div className="font-bold text-sm">🍅 টমেটো পাতা (Tomato Leaf)</div>
-                    <div className={`text-xs mt-0.5 ${selectedSample === 'tomato' ? 'text-emerald-200' : 'text-slate-500'}`}>
-                      নাবি ধ্বসা রোগের নমুনা (Severe Case)
-                    </div>
+                    <div className="text-xs opacity-80">নাবি ধ্বসা রোগের নমুনা (88% Confidence)</div>
                   </div>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  <ArrowRight className="w-4 h-4" />
                 </button>
 
                 <button
                   onClick={() => runSimulatedScan('potato')}
-                  className={`p-4 rounded-2xl border text-left transition flex items-center justify-between ${
-                    selectedSample === 'potato'
-                      ? 'bg-emerald-800 text-white border-emerald-800'
-                      : 'bg-slate-50 hover:bg-emerald-50 border-slate-200'
+                  className={`w-full p-4 rounded-2xl border text-left transition flex items-center justify-between ${
+                    selectedSample === 'potato' ? 'bg-emerald-800 text-white' : 'bg-slate-50 hover:bg-emerald-50'
                   }`}
                 >
                   <div>
                     <div className="font-bold text-sm">🥔 আলুর পাতা (Potato Leaf)</div>
-                    <div className={`text-xs mt-0.5 ${selectedSample === 'potato' ? 'text-emerald-200' : 'text-slate-500'}`}>
-                      কম কনফিডেন্স (&lt;70%) সেফটি গার্ডরেইল ডেমো
-                    </div>
+                    <div className="text-xs opacity-80">কম কনফিডেন্স (&lt;70%) সেফটি গার্ডরেইল ডেমো</div>
                   </div>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -656,12 +1294,11 @@ export default function App() {
                 <div className="bg-white border border-dashed border-slate-300 rounded-3xl p-10 text-center text-slate-500 space-y-2">
                   <Camera className="w-10 h-10 mx-auto text-slate-400" />
                   <p className="text-sm font-semibold">বাম পাশ থেকে একটি নমুনা পাতা নির্বাচন করুন</p>
-                  <p className="text-xs">AI রোগের ধরন, তীব্রতা এবং BARC/DAE অনুমোদিত প্রতিকার দেখাবে।</p>
                 </div>
               )}
 
               {isScanning && (
-                <div className="bg-white border border-emerald-200 rounded-3xl p-12 text-center space-y-3 shadow-sm">
+                <div className="bg-white border border-emerald-200 rounded-3xl p-12 text-center space-y-3">
                   <Sparkles className="w-10 h-10 text-emerald-600 mx-auto animate-spin" />
                   <p className="text-base font-bold text-emerald-900">AI পাতার রোগ ও তীব্রতা বিশ্লেষণ করছে...</p>
                 </div>
@@ -676,9 +1313,7 @@ export default function App() {
                     </div>
                     <span
                       className={`px-3 py-1.5 rounded-full text-xs font-bold ${
-                        scanResult.lowConfidence
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-emerald-100 text-emerald-800'
+                        scanResult.lowConfidence ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
                       AI Confidence: {scanResult.confidence}%
@@ -692,19 +1327,12 @@ export default function App() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
                     <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
                       <strong className="text-emerald-900 block mb-1.5">১. জৈব ও পরিচর্যা প্রতিকার:</strong>
-                      <p className="text-slate-700 leading-relaxed">{scanResult.organic}</p>
+                      <p className="text-slate-700">{scanResult.organic}</p>
                     </div>
                     <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200">
                       <strong className="text-amber-900 block mb-1.5">২. অনুমোদিত ব্যবস্থাপনা:</strong>
-                      <p className="text-slate-700 leading-relaxed">{scanResult.chemical}</p>
+                      <p className="text-slate-700">{scanResult.chemical}</p>
                     </div>
-                  </div>
-
-                  <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 text-xs text-red-900 flex items-start gap-2.5">
-                    <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-                    <span>
-                      <strong>সতর্কতা:</strong> কীটনাশক বা রাসায়নিক ব্যবহারের পূর্বে নিকটস্থ উপ-সহকারী কৃষি কর্মকর্তার পরামর্শ নিন। ({scanResult.source})
-                    </span>
                   </div>
                 </div>
               )}
@@ -712,26 +1340,26 @@ export default function App() {
           </div>
         )}
 
+        {/* ==================== 10. CROP PLANNER ==================== */}
         {activeTab === 'planner' && (
           <div className="space-y-6">
             <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="font-bold text-slate-900 text-lg">স্মার্ট ফসল ও লাভজনকতা পরিকল্পনা</h2>
-                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                  কৃষক: <strong>{profile.name}</strong> | অঞ্চল: <strong>{profile.district}</strong> | মাটি:{' '}
-                  <strong>{profile.soilType}</strong> | জমি: <strong>{profile.landSize}</strong>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  কৃষক: <strong>{profile.name}</strong> | অঞ্চল: <strong>{profile.district}</strong> | জমি:{' '}
+                  <strong>{profile.landSize}</strong>
                 </p>
               </div>
-
               <div className="flex gap-2">
                 {(['Rabi', 'Kharif-1', 'Kharif-2'] as const).map((season) => (
                   <button
                     key={season}
                     onClick={() => setSelectedSeason(season)}
-                    className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition ${
+                    className={`px-4 py-2 rounded-xl text-xs font-bold border ${
                       selectedSeason === season
                         ? 'bg-emerald-800 text-white border-emerald-800'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50'
+                        : 'bg-slate-50 text-slate-700 border-slate-200'
                     }`}
                   >
                     {season === 'Rabi' ? 'রবি মৌসুম' : season === 'Kharif-1' ? 'খরিপ-১' : 'খরিপ-২'}
@@ -744,19 +1372,19 @@ export default function App() {
               {seasonPlans[selectedSeason].map((item, idx) => (
                 <div key={idx} className="bg-white border border-emerald-200 rounded-3xl p-6 shadow-sm space-y-3">
                   <div className="flex justify-between items-center gap-2">
-                    <h3 className="font-bold text-emerald-950 text-base sm:text-lg">{item.crop}</h3>
-                    <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full shrink-0">
+                    <h3 className="font-bold text-emerald-950 text-base">{item.crop}</h3>
+                    <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full">
                       {item.suitability}
                     </span>
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-600">{item.window}</p>
-                  <div className="grid grid-cols-2 gap-3 pt-2 text-xs sm:text-sm">
+                  <p className="text-xs text-slate-600">{item.window}</p>
+                  <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
                     <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200">
-                      <span className="text-slate-500 block text-xs">সম্ভাব্য ফলন</span>
+                      <span className="text-slate-500 block">সম্ভাব্য ফলন</span>
                       <strong className="text-slate-900">{item.yield}</strong>
                     </div>
                     <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-200 text-emerald-900">
-                      <span className="text-emerald-700 block text-xs">আর্থিক সম্ভাবনা</span>
+                      <span className="text-emerald-700 block">আর্থিক সম্ভাবনা</span>
                       <strong>{item.profit}</strong>
                     </div>
                   </div>
@@ -766,30 +1394,31 @@ export default function App() {
           </div>
         )}
 
+        {/* ==================== 11. WEATHER & RISK ==================== */}
         {activeTab === 'weather' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 bg-slate-900 text-white rounded-3xl p-6 shadow-md flex flex-col justify-between">
               <div className="flex justify-between items-start">
                 <div>
                   <p className="text-xs text-slate-400">{profile.district}</p>
-                  <h2 className="text-2xl sm:text-3xl font-bold mt-1">২৮°C • ভারী বৃষ্টি</h2>
+                  <h2 className="text-2xl font-bold mt-1">২৮°C • ভারী বৃষ্টি</h2>
                 </div>
                 <CloudRain className="w-12 h-12 text-sky-400" />
               </div>
-              <div className="grid grid-cols-3 gap-3 mt-6 text-center text-xs sm:text-sm">
+              <div className="grid grid-cols-3 gap-3 mt-6 text-center text-xs">
                 <div className="bg-white/10 rounded-2xl p-3">
                   <Droplets className="w-5 h-5 mx-auto text-sky-300 mb-1" />
-                  <span className="block text-slate-300 text-xs">বৃষ্টিপাত</span>
+                  <span className="block text-slate-300">বৃষ্টিপাত</span>
                   <strong>৪৫ মি.মি.</strong>
                 </div>
                 <div className="bg-white/10 rounded-2xl p-3">
                   <Wind className="w-5 h-5 mx-auto text-teal-300 mb-1" />
-                  <span className="block text-slate-300 text-xs">বাতাস</span>
+                  <span className="block text-slate-300">বাতাস</span>
                   <strong>১৮ কি.মি./ঘ.</strong>
                 </div>
                 <div className="bg-white/10 rounded-2xl p-3">
                   <Sun className="w-5 h-5 mx-auto text-amber-300 mb-1" />
-                  <span className="block text-slate-300 text-xs">আর্দ্রতা</span>
+                  <span className="block text-slate-300">আর্দ্রতা</span>
                   <strong>৮৪%</strong>
                 </div>
               </div>
@@ -798,19 +1427,18 @@ export default function App() {
             <div className="lg:col-span-7 space-y-4">
               <h3 className="font-bold text-slate-900 text-lg">AI কৃষি আবহাওয়া নির্দেশিকা ({profile.district})</h3>
               <div className="bg-amber-50 border border-amber-300 rounded-2xl p-5 text-xs sm:text-sm space-y-1.5">
-                <strong className="text-amber-900 flex items-center gap-2 text-sm sm:text-base">
+                <strong className="text-amber-900 flex items-center gap-2">
                   <AlertTriangle className="w-5 h-5 text-amber-600" /> স্প্রে সতর্কতা (Spraying Alert)
                 </strong>
-                <p className="text-slate-700 leading-relaxed">
+                <p className="text-slate-700">
                   আগামী ৬ ঘণ্টার মধ্যে বৃষ্টির সম্ভাবনা ৮০%। এখন বালাইনাশক স্প্রে করলে ওষুধ ধুয়ে নষ্ট হয়ে যাবে। আগামীকাল সকাল ৮টা–১১টার মধ্যে স্প্রে করুন।
                 </p>
               </div>
-
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-xs sm:text-sm space-y-1.5">
-                <strong className="text-emerald-900 flex items-center gap-2 text-sm sm:text-base">
+                <strong className="text-emerald-900 flex items-center gap-2">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600" /> সেচ ও নিষ্কাশন পরামর্শ
                 </strong>
-                <p className="text-slate-700 leading-relaxed">
+                <p className="text-slate-700">
                   প্রাকৃতিক বৃষ্টিতে জমির আর্দ্রতা পূরণ হবে—সেচ পাম্প বন্ধ রাখুন এবং নিচু জমির অতিরিক্ত পানি বের হওয়ার নালা পরিষ্কার রাখুন।
                 </p>
               </div>
@@ -818,26 +1446,6 @@ export default function App() {
           </div>
         )}
       </main>
-
-      {/* Mobile-Only Bottom Navigation Bar */}
-      <nav className="md:hidden bg-white border-t border-slate-200 px-2 py-2 flex justify-around items-center fixed bottom-0 left-0 right-0 z-30 shadow-lg">
-        {navItems.map((nav) => {
-          const Icon = nav.icon;
-          const active = activeTab === nav.id;
-          return (
-            <button
-              key={nav.id}
-              onClick={() => setActiveTab(nav.id)}
-              className={`flex flex-col items-center px-2.5 py-1 rounded-xl text-[11px] font-semibold transition ${
-                active ? 'text-emerald-800 bg-emerald-50' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Icon className={`w-5 h-5 mb-0.5 ${active ? 'text-emerald-700' : ''}`} />
-              <span>{nav.label.split(' ')[0]}</span>
-            </button>
-          );
-        })}
-      </nav>
     </div>
   );
 }
