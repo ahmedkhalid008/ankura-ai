@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./src/assets/logo.jpeg" alt="ANKURA AI Official Logo" width="280" />
+  <img src="./logo.jpeg" alt="ANKURA AI Official Logo" width="280" />
 
   <h1>ANKURA AI (অঙ্কুর AI)</h1>
   <p><strong>AI-Powered Agriculture Intelligence Platform for Smallholder Farmers in Bangladesh</strong></p>
