@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+
 import {
   Mic,
   Camera,
@@ -400,7 +401,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col">
-      {/* Top Header with Official Brand Logo */}
+      {/* Top Header with Static Imported Official Brand Logo */}
       <header className="bg-emerald-950 text-white sticky top-0 z-30 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <div
@@ -409,7 +410,7 @@ export default function App() {
           >
             <div className="bg-white px-2.5 py-1 rounded-xl shadow-sm border border-emerald-400/30 flex items-center justify-center">
               <img
-                src="/logo.jpeg"
+                src={"/logo.jpeg"}
                 alt="ANKURA AI Logo"
                 className="h-9 w-auto object-contain"
               />
