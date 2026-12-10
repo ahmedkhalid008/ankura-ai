@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Sprout,
   Mic,
   Camera,
   CloudRain,
@@ -19,7 +18,6 @@ import {
   Wind,
   Sun,
   Layers,
-  TrendingUp,
   PlaySquare,
   Store,
   Satellite,
@@ -402,15 +400,19 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col">
-      {/* Top Header */}
+      {/* Top Header with Official Brand Logo */}
       <header className="bg-emerald-950 text-white sticky top-0 z-30 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <div
             onClick={() => setActiveTab('dashboard')}
-            className="flex items-center gap-2.5 cursor-pointer shrink-0"
+            className="flex items-center gap-3 cursor-pointer shrink-0"
           >
-            <div className="bg-emerald-500/20 p-2 rounded-xl border border-emerald-400/30">
-              <Sprout className="w-6 h-6 text-emerald-300" />
+            <div className="bg-white px-2.5 py-1 rounded-xl shadow-sm border border-emerald-400/30 flex items-center justify-center">
+              <img
+                src="/logo.jpeg"
+                alt="ANKURA AI Logo"
+                className="h-9 w-auto object-contain"
+              />
             </div>
             <div>
               <h1 className="text-lg font-bold leading-tight tracking-tight">
@@ -600,7 +602,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Quick Access Grid for All 6 New Modules */}
+            {/* Quick Access Grid for All 6 Smart Modules */}
             <div>
               <h2 className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3">
                 স্মার্ট কৃষি টুলস ও ইন্টেলিজেন্স মডিউলসমূহ
@@ -913,7 +915,6 @@ export default function App() {
                 <Satellite className="w-8 h-8 text-sky-400" />
               </div>
 
-              {/* Visual Simulated 4x4 NDVI Field Grid */}
               <div className="grid grid-cols-4 gap-2 p-3 bg-slate-950 rounded-2xl border border-slate-800">
                 {[
                   { zone: 'A1', ndvi: '0.82', status: 'সুস্থ', color: 'bg-emerald-600' },
