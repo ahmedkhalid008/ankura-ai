@@ -847,6 +847,54 @@ export default function App() {
         { name: 'দস্তা / জিংক (Zinc)', kg: fertPerBigha.zinc * profile.bighaCount, note: 'চারা রোপণের আগে' }
       ];
 
+  const aezMatch = profile.district.match(/AEZ-\d+/);
+  const currentAezCode = aezMatch ? aezMatch[0] : 'AEZ-28';
+  const totalFertKg = Math.round(
+    fertilizerCards.reduce((sum, item) => sum + item.kg, 0) * 10
+  ) / 10;
+  const topBazarItem = bazarPrices[0];
+  const sprayReadinessText = weatherData
+    ? weatherData.spraying_safe
+      ? 'স্প্রে করার জন্য অনুকূল'
+      : 'বৃষ্টি/বাতাসে স্প্রে স্থগিত রাখুন'
+    : 'বৃষ্টির সম্ভাবনা ৮০% — স্প্রে স্থগিত';
+
+  const quickAskPrompts = [
+    'আজ কি জমিতে স্প্রে করা যাবে?',
+    'বোরো ধানের সার হিসাব',
+    'পাতার দাগ রোগের প্রতিকার'
+  ];
+
+  const handleQuickAskPrompt = (prompt: string) => {
+    setActiveTab('assistant');
+    void submitAssistantQuery(prompt, 'Quick Prompt Chip', false);
+  };
+
+  const tickerItems = [
+    {
+      label: 'আবহাওয়া ও স্প্রে',
+      value: `${profile.district}: ${displayTemp} (${displayCondition}) • ${sprayReadinessText}`,
+      tab: 'weather' as Tab
+    },
+    {
+      label: 'রোগ রাডার (৫ কি.মি.)',
+      value: `${outbreaks.length}টি সক্রিয় প্রাদুর্ভাব সতর্কতা`,
+      tab: 'radar' as Tab
+    },
+    {
+      label: 'AgriBazar শীর্ষ দর',
+      value: topBazarItem
+        ? `${topBazarItem.crop_name_bn}: পাইকারি ${topBazarItem.wholesale_price_bdt.toLocaleString()} ৳ (${topBazarItem.trend_label_bn})`
+        : 'বোরো ধান: ১,৪৫০ ৳ / মণ',
+      tab: 'bazar' as Tab
+    },
+    {
+      label: 'কৃষি খাতা ROI',
+      value: `নিট লাভ: ${netEstimatedProfit.toLocaleString()} ৳ • ${currentAezCode} সার: ${totalFertKg} কেজি`,
+      tab: 'khata' as Tab
+    }
+  ];
+
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col">
       {/* Top Header with Static Imported Official Brand Logo */}
@@ -935,6 +983,35 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {/* Live Farm Pulse Ticker */}
+      <div className="bg-emerald-950/95 border-b border-emerald-800/80 text-emerald-100 text-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center gap-3 overflow-hidden">
+          <div className="flex items-center gap-1.5 shrink-0 bg-emerald-900/90 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="text-[10px] font-bold tracking-wider uppercase text-emerald-300">
+              Live Pulse
+            </span>
+          </div>
+
+          <div className="ankura-ticker-wrap flex-1 overflow-hidden">
+            <div className="ankura-ticker-track items-center gap-6">
+              {[...tickerItems, ...tickerItems].map((item, idx) => (
+                <button
+                  key={`${item.label}-${idx}`}
+                  type="button"
+                  onClick={() => setActiveTab(item.tab)}
+                  className="inline-flex items-center gap-2 whitespace-nowrap hover:text-emerald-300 transition shrink-0"
+                >
+                  <span className="text-[11px] font-bold text-emerald-300">{item.label}:</span>
+                  <span className="text-[11px] text-slate-200">{item.value}</span>
+                  <span className="text-emerald-700 pl-3">•</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Dynamic Farmer Profile Context Drawer */}
       {showProfileModal && (
@@ -1059,32 +1136,66 @@ export default function App() {
               </div>
 
               <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
-                <button
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setActiveTab('assistant')}
-                  className="bg-white border-2 border-emerald-600 rounded-3xl p-5 text-left shadow-sm hover:bg-emerald-50/70 transition flex items-center gap-4"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveTab('assistant');
+                    }
+                  }}
+                  className="group bg-white border-2 border-emerald-600 rounded-3xl p-5 text-left shadow-sm hover:bg-emerald-50/70 hover:shadow-md transition-all duration-300 cursor-pointer space-y-3"
                 >
-                  <div className="bg-emerald-100 w-12 h-12 rounded-2xl flex items-center justify-center text-emerald-700 shrink-0">
-                    <Mic className="w-6 h-6" />
+                  <div className="flex items-center gap-4">
+                    <div className="relative bg-emerald-100 w-12 h-12 rounded-2xl flex items-center justify-center text-emerald-700 shrink-0">
+                      <span className="absolute inset-0 rounded-2xl border-2 border-emerald-400/70 ankura-mic-ring pointer-events-none" />
+                      <Mic className="w-6 h-6 relative z-10" />
+                    </div>
+                    <div className="flex-1">
+                      <h3 className="font-bold text-slate-900 text-base">AI কৃষি অ্যাসিস্ট্যান্ট</h3>
+                      <p className="text-xs text-slate-600 mt-0.5">বাংলায় কথা বলে কৃষি পরামর্শ নিন</p>
+                    </div>
+                    <ArrowRight className="w-5 h-5 text-emerald-700 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
                   </div>
-                  <div className="flex-1">
-                    <h3 className="font-bold text-slate-900 text-base">AI কৃষি অ্যাসিস্ট্যান্ট</h3>
-                    <p className="text-xs text-slate-600 mt-0.5">বাংলায় কথা বলে কৃষি পরামর্শ নিন</p>
+
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {quickAskPrompts.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleQuickAskPrompt(prompt);
+                        }}
+                        className="text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-700 hover:text-white text-emerald-900 border border-emerald-200 px-2.5 py-1 rounded-full transition"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
                   </div>
-                  <ArrowRight className="w-5 h-5 text-emerald-700 shrink-0" />
-                </button>
+                </div>
 
                 <button
+                  type="button"
                   onClick={() => setActiveTab('doctor')}
-                  className="bg-white border-2 border-amber-500 rounded-3xl p-5 text-left shadow-sm hover:bg-amber-50/70 transition flex items-center gap-4"
+                  className="group bg-white border-2 border-amber-500 rounded-3xl p-5 text-left shadow-sm hover:bg-amber-50/70 hover:shadow-md transition-all duration-300 flex items-center gap-4"
                 >
-                  <div className="bg-amber-100 w-12 h-12 rounded-2xl flex items-center justify-center text-amber-700 shrink-0">
-                    <Camera className="w-6 h-6" />
+                  <div className="relative bg-amber-100 w-12 h-12 rounded-2xl flex items-center justify-center text-amber-700 shrink-0 overflow-hidden">
+                    {/* Scan-frame corner brackets */}
+                    <span className="absolute top-1.5 left-1.5 w-2 h-2 border-t-2 border-l-2 border-amber-600/80 rounded-tl-sm transition-transform duration-300 group-hover:scale-110" />
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 border-t-2 border-r-2 border-amber-600/80 rounded-tr-sm transition-transform duration-300 group-hover:scale-110" />
+                    <span className="absolute bottom-1.5 left-1.5 w-2 h-2 border-b-2 border-l-2 border-amber-600/80 rounded-bl-sm transition-transform duration-300 group-hover:scale-110" />
+                    <span className="absolute bottom-1.5 right-1.5 w-2 h-2 border-b-2 border-r-2 border-amber-600/80 rounded-br-sm transition-transform duration-300 group-hover:scale-110" />
+                    <span className="ankura-scan-line absolute inset-x-2 h-0.5 bg-amber-600/80 opacity-0 rounded-full pointer-events-none" />
+                    <Camera className="w-6 h-6 relative z-10" />
                   </div>
                   <div className="flex-1">
                     <h3 className="font-bold text-slate-900 text-base">AI ফসল ডাক্তার</h3>
                     <p className="text-xs text-slate-600 mt-0.5">পাতার ছবি দিয়ে রোগ ও প্রতিকার জানুন</p>
                   </div>
-                  <ArrowRight className="w-5 h-5 text-amber-600 shrink-0" />
+                  <ArrowRight className="w-5 h-5 text-amber-600 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
                 </button>
               </div>
             </div>
@@ -1097,110 +1208,158 @@ export default function App() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div
                   onClick={() => setActiveTab('agritube')}
-                  className="bg-white border border-slate-200 hover:border-red-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                  className="group bg-white border border-slate-200 rounded-2xl p-5 shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-emerald-400/70 space-y-2.5 flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="bg-red-100 text-red-700 p-2.5 rounded-xl">
-                      <PlaySquare className="w-5 h-5" />
-                    </span>
-                    <span className="text-[11px] font-bold bg-red-50 text-red-700 px-2.5 py-0.5 rounded-full">
-                      100% Agri-Filtered
-                    </span>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="bg-red-100 text-red-700 p-2.5 rounded-xl">
+                        <PlaySquare className="w-5 h-5" />
+                      </span>
+                      <span className="text-[11px] font-bold bg-red-50 text-red-700 px-2.5 py-0.5 rounded-full">
+                        100% Agri-Filtered
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-slate-900">AgriTube (কৃষি ভিডিও টিউটোরিয়াল)</h3>
+                    <p className="text-xs text-slate-600">
+                      শুধুমাত্র AIS, BARI ও BRRI অনুমোদিত বাংলা কৃষি প্রশিক্ষণ ভিডিও।
+                    </p>
                   </div>
-                  <h3 className="font-bold text-slate-900">AgriTube (কৃষি ভিডিও টিউটোরিয়াল)</h3>
-                  <p className="text-xs text-slate-600">
-                    শুধুমাত্র AIS, BARI ও BRRI অনুমোদিত বাংলা কৃষি প্রশিক্ষণ ভিডিও।
-                  </p>
+                  <div className="pt-1 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">
+                      {tubeVideos.length}টি যাচাইকৃত ভিডিও
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 transition-transform duration-300 group-hover:translate-x-1" />
+                  </div>
                 </div>
 
                 <div
                   onClick={() => setActiveTab('bazar')}
-                  className="bg-white border border-slate-200 hover:border-emerald-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                  className="group bg-white border border-slate-200 rounded-2xl p-5 shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-emerald-400/70 space-y-2.5 flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="bg-emerald-100 text-emerald-700 p-2.5 rounded-xl">
-                      <Store className="w-5 h-5" />
-                    </span>
-                    <span className="text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full">
-                      DAM Live Rates
-                    </span>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="bg-emerald-100 text-emerald-700 p-2.5 rounded-xl">
+                        <Store className="w-5 h-5" />
+                      </span>
+                      <span className="text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full">
+                        DAM Live Rates
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-slate-900">AgriBazar (দৈনিক বাজারদর)</h3>
+                    <p className="text-xs text-slate-600">
+                      মধ্যস্বত্বভোগী এড়াতে জেলাভিত্তিক পাইকারি দাম ও বিক্রির সেরা সময়।
+                    </p>
                   </div>
-                  <h3 className="font-bold text-slate-900">AgriBazar (দৈনিক বাজারদর)</h3>
-                  <p className="text-xs text-slate-600">
-                    মধ্যস্বত্বভোগী এড়াতে জেলাভিত্তিক পাইকারি দাম ও বিক্রির সেরা সময়।
-                  </p>
+                  <div className="pt-1 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                      বোরো: {topBazarItem ? `${topBazarItem.wholesale_price_bdt.toLocaleString()} ৳` : '১,৪৫০ ৳'}
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 transition-transform duration-300 group-hover:translate-x-1" />
+                  </div>
                 </div>
 
                 <div
                   onClick={() => setActiveTab('satellite')}
-                  className="bg-white border border-slate-200 hover:border-sky-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                  className="group bg-white border border-slate-200 rounded-2xl p-5 shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-emerald-400/70 space-y-2.5 flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="bg-sky-100 text-sky-700 p-2.5 rounded-xl">
-                      <Satellite className="w-5 h-5" />
-                    </span>
-                    <span className="text-[11px] font-bold bg-sky-50 text-sky-700 px-2.5 py-0.5 rounded-full">
-                      Sentinel-2 NDVI
-                    </span>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="bg-sky-100 text-sky-700 p-2.5 rounded-xl">
+                        <Satellite className="w-5 h-5" />
+                      </span>
+                      <span className="text-[11px] font-bold bg-sky-50 text-sky-700 px-2.5 py-0.5 rounded-full">
+                        Sentinel-2 NDVI
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-slate-900">Satellite Field Health Watch</h3>
+                    <p className="text-xs text-slate-600">
+                      স্যাটেলাইট ইমেজ দিয়ে খালি চোখে ধরার আগেই ফসলের চাপ ও পানির ঘাটতি শনাক্ত।
+                    </p>
                   </div>
-                  <h3 className="font-bold text-slate-900">Satellite Field Health Watch</h3>
-                  <p className="text-xs text-slate-600">
-                    স্যাটেলাইট ইমেজ দিয়ে খালি চোখে ধরার আগেই ফসলের চাপ ও পানির ঘাটতি শনাক্ত।
-                  </p>
+                  <div className="pt-1 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200 px-2.5 py-0.5 rounded-full">
+                      জমির স্বাস্থ্য: ৭৮% (NDVI)
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 transition-transform duration-300 group-hover:translate-x-1" />
+                  </div>
                 </div>
 
                 <div
                   onClick={() => setActiveTab('khata')}
-                  className="bg-white border border-slate-200 hover:border-indigo-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                  className="group bg-white border border-slate-200 rounded-2xl p-5 shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-emerald-400/70 space-y-2.5 flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="bg-indigo-100 text-indigo-700 p-2.5 rounded-xl">
-                      <Wallet className="w-5 h-5" />
-                    </span>
-                    <span className="text-[11px] font-bold bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full">
-                      Voice ROI Ledger
-                    </span>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="bg-indigo-100 text-indigo-700 p-2.5 rounded-xl">
+                        <Wallet className="w-5 h-5" />
+                      </span>
+                      <span className="text-[11px] font-bold bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full">
+                        Voice ROI Ledger
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-slate-900">কৃষি খাতা (খরচ ও লাভের হিসাব)</h3>
+                    <p className="text-xs text-slate-600">
+                      সার, বীজ ও সেচের খরচ লিখে রাখুন এবং প্রতি মণ ধানের উৎপাদন খরচ জানুন।
+                    </p>
                   </div>
-                  <h3 className="font-bold text-slate-900">কৃষি খাতা (খরচ ও লাভের হিসাব)</h3>
-                  <p className="text-xs text-slate-600">
-                    সার, বীজ ও সেচের খরচ লিখে রাখুন এবং প্রতি মণ ধানের উৎপাদন খরচ জানুন।
-                  </p>
+                  <div className="pt-1 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 px-2.5 py-0.5 rounded-full">
+                      নিট লাভ: {netEstimatedProfit.toLocaleString()} ৳
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 transition-transform duration-300 group-hover:translate-x-1" />
+                  </div>
                 </div>
 
                 <div
                   onClick={() => setActiveTab('fertilizer')}
-                  className="bg-white border border-slate-200 hover:border-teal-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                  className="group bg-white border border-slate-200 rounded-2xl p-5 shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-emerald-400/70 space-y-2.5 flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="bg-teal-100 text-teal-700 p-2.5 rounded-xl">
-                      <Calculator className="w-5 h-5" />
-                    </span>
-                    <span className="text-[11px] font-bold bg-teal-50 text-teal-700 px-2.5 py-0.5 rounded-full">
-                      BARC AEZ Formula
-                    </span>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="bg-teal-100 text-teal-700 p-2.5 rounded-xl">
+                        <Calculator className="w-5 h-5" />
+                      </span>
+                      <span className="text-[11px] font-bold bg-teal-50 text-teal-700 px-2.5 py-0.5 rounded-full">
+                        BARC AEZ Formula
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-slate-900">স্মার্ট সার ক্যালকুলেটর</h3>
+                    <p className="text-xs text-slate-600">
+                      জমির মাপ ও মাটির ধরন অনুযায়ী ইউরিয়া, টিএসপি ও এমওপি সারের নিখুঁত কেজি হিসাব।
+                    </p>
                   </div>
-                  <h3 className="font-bold text-slate-900">স্মার্ট সার ক্যালকুলেটর</h3>
-                  <p className="text-xs text-slate-600">
-                    জমির মাপ ও মাটির ধরন অনুযায়ী ইউরিয়া, টিএসপি ও এমওপি সারের নিখুঁত কেজি হিসাব।
-                  </p>
+                  <div className="pt-1 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-0.5 rounded-full">
+                      {currentAezCode} • মোট {totalFertKg} কেজি
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 transition-transform duration-300 group-hover:translate-x-1" />
+                  </div>
                 </div>
 
                 <div
                   onClick={() => setActiveTab('radar')}
-                  className="bg-white border border-slate-200 hover:border-orange-500 rounded-2xl p-5 shadow-sm cursor-pointer transition space-y-2"
+                  className="group bg-white border border-slate-200 rounded-2xl p-5 shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-emerald-400/70 space-y-2.5 flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="bg-orange-100 text-orange-700 p-2.5 rounded-xl">
-                      <Radar className="w-5 h-5" />
-                    </span>
-                    <span className="text-[11px] font-bold bg-orange-50 text-orange-700 px-2.5 py-0.5 rounded-full">
-                      5 km Early Warning
-                    </span>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="bg-orange-100 text-orange-700 p-2.5 rounded-xl">
+                        <Radar className="w-5 h-5" />
+                      </span>
+                      <span className="text-[11px] font-bold bg-orange-50 text-orange-700 px-2.5 py-0.5 rounded-full">
+                        5 km Early Warning
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-slate-900">Community Pest Radar & যন্ত্র</h3>
+                    <p className="text-xs text-slate-600">
+                      আশেপাশের ৫ কি.মি. জমিতে ছড়িয়ে পড়া রোগের আগাম সতর্কতা ও কৃষি কর্মকর্তা যোগাযোগ।
+                    </p>
                   </div>
-                  <h3 className="font-bold text-slate-900">Community Pest Radar & যন্ত্র</h3>
-                  <p className="text-xs text-slate-600">
-                    আশেপাশের ৫ কি.মি. জমিতে ছড়িয়ে পড়া রোগের আগাম সতর্কতা ও কৃষি কর্মকর্তা যোগাযোগ।
-                  </p>
+                  <div className="pt-1 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold bg-orange-50 text-orange-800 border border-orange-200 px-2.5 py-0.5 rounded-full">
+                      সক্রিয় সতর্কতা: {outbreaks.length}টি
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 transition-transform duration-300 group-hover:translate-x-1" />
+                  </div>
                 </div>
               </div>
             </div>
