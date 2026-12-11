@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 
 import {
   Mic,
@@ -28,8 +28,32 @@ import {
   PhoneCall,
   Search,
   PlusCircle,
-  Tractor
+  Tractor,
+  Upload,
+  Wifi,
+  WifiOff,
+  Loader2
 } from 'lucide-react';
+
+import {
+  ApiValidationError,
+  AgriTubeCategory,
+  BazarPriceApiItem,
+  FertilizerApiResponse,
+  KhataSummaryApi,
+  RadarOutbreakApiItem,
+  WeatherApiResponse,
+  addKhataExpense,
+  askAssistant,
+  checkBackendHealth,
+  diagnoseLeaf,
+  fetchAgriTube,
+  fetchBazarPrices,
+  fetchFertilizer,
+  fetchKhata,
+  fetchRadarOutbreaks,
+  fetchWeather
+} from './services/api';
 
 type Tab =
   | 'dashboard'
@@ -61,9 +85,154 @@ interface ExpenseEntry {
   date: string;
 }
 
+interface TubeVideo {
+  id: string;
+  title: string;
+  channel: string;
+  category: string;
+  duration: string;
+}
+
+interface ScanResultView {
+  crop: string;
+  disease: string;
+  confidence: number;
+  severity: string;
+  organic: string;
+  chemical: string | null;
+  safetyWarning?: string | null;
+  source: string;
+  lowConfidence?: boolean;
+}
+
+const FALLBACK_AGRI_VIDEOS: TubeVideo[] = [
+  {
+    id: 'h6fcK_fRYaI',
+    title: 'আধুনিক পদ্ধতিতে বোরো ধান চাষ ও সুষম সার ব্যবস্থাপনা | কৃষি তথ্য সার্ভিস (AIS)',
+    channel: 'কৃষি তথ্য সার্ভিস (AIS Bangladesh)',
+    category: 'fertilizer',
+    duration: '০৮:৪৫'
+  },
+  {
+    id: 'ysz5S6PUM-U',
+    title: 'ধানের পাতা পোড়া (BLB) ও বাদামি দাগ রোগ দমনের কার্যকর উপায় | BRRI নির্দেশিকা',
+    channel: 'BRRI Rice Knowledge Bank',
+    category: 'disease',
+    duration: '০৬:২০'
+  },
+  {
+    id: 'jNQXAC9IVRw',
+    title: 'টমেটো ও আলুর নাবি ধ্বসা (Late Blight) রোগ প্রতিরোধে জৈব ও নিরাপদ বালাইনাশক',
+    channel: 'BARI Krishi Projukti',
+    category: 'disease',
+    duration: '০৭:১৫'
+  },
+  {
+    id: 'aqz-KE-bpKQ',
+    title: 'সরিষা ও ভুট্টার উচ্চফলনশীল জাত চাষ করে বিঘাপ্রতি দ্বিগুণ লাভের কৌশল',
+    channel: 'Deepto Krishi',
+    category: 'modern',
+    duration: '১০:১০'
+  }
+];
+
+const FALLBACK_EXPENSES: ExpenseEntry[] = [
+  { id: 1, title: 'উন্নত মানের বোরো ধানের বীজ ক্রয়', category: 'বীজ', amount: 1800, date: '০২ ডিসেম্বর' },
+  { id: 2, title: 'জমি চাষ ও পাওয়ার টিলার ভাড়া', category: 'যন্ত্র ও শ্রম', amount: 3200, date: '০৫ ডিসেম্বর' },
+  { id: 3, title: 'ইউরিয়া ও টিএসপি সার প্রয়োগ', category: 'সার', amount: 2450, date: '০৯ ডিসেম্বর' }
+];
+
+const FALLBACK_OUTBREAKS: RadarOutbreakApiItem[] = [
+  {
+    id: 1,
+    district: 'গাজীপুর (AEZ-28)',
+    crop: 'বোরো ধান',
+    disease: 'ধানের বাদামি দাগ রোগ (Brown Spot)',
+    severity: 'মাঝারি',
+    confidence: 92,
+    distance_km: 2.4,
+    direction: 'উত্তর',
+    reported_count: 4,
+    advisory_bn: 'গত ২৪ ঘণ্টায় ৪টি জমিতে শনাক্ত হয়েছে। আগাম সতর্কতা হিসেবে জমির আইল পরিষ্কার রাখুন।',
+    latitude: null,
+    longitude: null,
+    reported_at: ''
+  },
+  {
+    id: 2,
+    district: 'গাজীপুর (AEZ-28)',
+    crop: 'টমেটো',
+    disease: 'টমেটোর নাবি ধ্বসা (Late Blight)',
+    severity: 'উচ্চ',
+    confidence: 88,
+    distance_km: 4.1,
+    direction: 'পূর্ব',
+    reported_count: 3,
+    advisory_bn: 'কুয়াশাচ্ছন্ন আবহাওয়ায় দ্রুত ছড়াতে পারে—আগাম ছত্রাকনাশক প্রস্তুতি রাখুন।',
+    latitude: null,
+    longitude: null,
+    reported_at: ''
+  }
+];
+
+const FALLBACK_BAZAR_PRICES: BazarPriceApiItem[] = [
+  {
+    crop_key: 'boro_rice',
+    crop_name_bn: 'বোরো ধান (মিনিকেট / BRRI-89)',
+    unit_bn: 'টাকা / মণ (৪০ কেজি)',
+    wholesale_price_bdt: 1450,
+    local_haat_price_bdt: 1320,
+    spread_bdt: 130,
+    trend_direction: 'up',
+    trend_percent: 6.5,
+    trend_label_bn: '+৬.৫% বাড়তির দিকে',
+    recommendation_action: 'hold',
+    sell_hold_advice_bn: '৩–৪ দিন অপেক্ষা করে সরাসরি পাইকারি আড়তে বিক্রি করলে মণে ১৩০ টাকা বেশি পাবেন।',
+    market_source: 'DAM Demo Fallback'
+  },
+  {
+    crop_key: 'potato',
+    crop_name_bn: 'আলু (ডায়মন্ড / কার্ডিনাল)',
+    unit_bn: 'টাকা / মণ (৪০ কেজি)',
+    wholesale_price_bdt: 1220,
+    local_haat_price_bdt: 1120,
+    spread_bdt: 100,
+    trend_direction: 'stable',
+    trend_percent: 1.2,
+    trend_label_bn: 'স্থিতিশীল (Stable)',
+    recommendation_action: 'hold',
+    sell_hold_advice_bn: 'বর্তমান বাজারদর লাভজনক—পর্যায়ক্রমে হিমাগার থেকে বের করে বিক্রি শুরু করুন।',
+    market_source: 'DAM Demo Fallback'
+  },
+  {
+    crop_key: 'tomato',
+    crop_name_bn: 'পাকা টমেটো (হাইব্রিড)',
+    unit_bn: 'টাকা / কেজি',
+    wholesale_price_bdt: 56,
+    local_haat_price_bdt: 45,
+    spread_bdt: 11,
+    trend_direction: 'up',
+    trend_percent: 12.0,
+    trend_label_bn: '+১২% চাহিদা বেশি',
+    recommendation_action: 'sell',
+    sell_hold_advice_bn: 'ঢাকা ও বিভাগীয় পাইকারি বাজারে চাহিদা বেশি—সমবায় ট্রাকে পাঠালে সর্বোচ্চ লাভ হবে।',
+    market_source: 'DAM Demo Fallback'
+  }
+];
+
+function extractNumberFromBanglaOrAscii(text: string): number | undefined {
+  const banglaDigits = '০১২৩৪৫৬৭৮৯';
+  const normalized = text.replace(/[০-৯]/g, (d) => String(banglaDigits.indexOf(d)));
+  const match = normalized.match(/\d+(?:\.\d+)?/);
+  if (!match) return undefined;
+  const val = parseFloat(match[0]);
+  return Number.isFinite(val) && val > 0 ? val : undefined;
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [apiConnected, setApiConnected] = useState<boolean | null>(null);
 
   const [profile, setProfile] = useState<FarmerProfile>({
     name: 'আব্দুল করিম',
@@ -74,9 +243,14 @@ export default function App() {
     primaryCrop: 'বোরো ধান (BRRI dhan89)'
   });
 
+  // 0. Live Weather State (Dashboard + Weather Tab)
+  const [weatherData, setWeatherData] = useState<WeatherApiResponse | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+
   // 1. AI Assistant State
   const [chatInput, setChatInput] = useState('');
   const [isListening, setIsListening] = useState(false);
+  const [isAssistantLoading, setIsAssistantLoading] = useState(false);
   const [messages, setMessages] = useState([
     {
       sender: 'ai',
@@ -102,110 +276,287 @@ export default function App() {
 
   // 2. Crop Doctor State
   const [selectedSample, setSelectedSample] = useState<'rice' | 'tomato' | 'potato' | null>(null);
+  const [doctorCropType, setDoctorCropType] = useState<'rice' | 'tomato' | 'potato'>('rice');
+  const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [doctorUploadError, setDoctorUploadError] = useState('');
   const [isScanning, setIsScanning] = useState(false);
-  const [scanResult, setScanResult] = useState<null | {
-    crop: string;
-    disease: string;
-    confidence: number;
-    severity: string;
-    organic: string;
-    chemical: string;
-    source: string;
-    lowConfidence?: boolean;
-  }>(null);
+  const [scanResult, setScanResult] = useState<ScanResultView | null>(null);
 
   // 3. AgriTube State (Agriculture-Only Video Filter)
   const [tubeSearch, setTubeSearch] = useState('ধান চাষ ও রোগ দমন');
-  const [tubeCategory, setTubeCategory] = useState<'all' | 'disease' | 'fertilizer' | 'modern'>('all');
+  const [tubeCategory, setTubeCategory] = useState<AgriTubeCategory>('all');
   const [tubeError, setTubeError] = useState('');
+  const [tubeSource, setTubeSource] = useState('Verified Agri-Channel Only');
+  const [tubeVideos, setTubeVideos] = useState<TubeVideo[]>(FALLBACK_AGRI_VIDEOS);
+  const [tubeLoading, setTubeLoading] = useState(false);
   const [activeVideoId, setActiveVideoId] = useState('h6fcK_fRYaI');
 
-  const curatedAgriVideos = [
-    {
-      id: 'h6fcK_fRYaI',
-      title: 'আধুনিক পদ্ধতিতে বোরো ধান চাষ ও সুষম সার ব্যবস্থাপনা | কৃষি তথ্য সার্ভিস (AIS)',
-      channel: 'কৃষি তথ্য সার্ভিস (AIS Bangladesh)',
-      category: 'fertilizer',
-      duration: '০৮:৪৫'
-    },
-    {
-      id: 'ysz5S6PUM-U',
-      title: 'ধানের পাতা পোড়া (BLB) ও বাদামি দাগ রোগ দমনের কার্যকর উপায় | BRRI নির্দেশিকা',
-      channel: 'BRRI Rice Knowledge Bank',
-      category: 'disease',
-      duration: '০৬:২০'
-    },
-    {
-      id: 'jNQXAC9IVRw',
-      title: 'টমেটো ও আলুর নাবি ধ্বসা (Late Blight) রোগ প্রতিরোধে জৈব ও নিরাপদ বালাইনাশক',
-      channel: 'BARI Krishi Projukti',
-      category: 'disease',
-      duration: '০৭:১৫'
-    },
-    {
-      id: 'aqz-KE-bpKQ',
-      title: 'সরিষা ও ভুট্টার উচ্চফলনশীল জাত চাষ করে বিঘাপ্রতি দ্বিগুণ লাভের কৌশল',
-      channel: 'Deepto Krishi',
-      category: 'modern',
-      duration: '১০:১০'
-    }
-  ];
-
-  const handleTubeSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const agriKeywords = ['ধান', 'ফসল', 'সার', 'রোগ', 'পোকা', 'মাটি', 'বীজ', 'চাষ', 'কৃষি', 'টমেটো', 'আলু', 'সবজি', 'rice', 'crop', 'soil', 'farming'];
-    const isAgri = agriKeywords.some((kw) => tubeSearch.toLowerCase().includes(kw));
-    if (!isAgri) {
-      setTubeError('AgriTube গার্ডরেইল: শুধুমাত্র কৃষি, ফসল, মাটি ও রোগবালাই বিষয়ক ভিডিও অনুসন্ধান করা যাবে।');
-      return;
-    }
-    setTubeError('');
-  };
-
   // 4. Krishi Khata (Voice/Text Expense Ledger) State
-  const [expenses, setExpenses] = useState<ExpenseEntry[]>([
-    { id: 1, title: 'উন্নত মানের বোরো ধানের বীজ ক্রয়', category: 'বীজ', amount: 1800, date: '০২ ডিসেম্বর' },
-    { id: 2, title: 'জমি চাষ ও পাওয়ার টিলার ভাড়া', category: 'যন্ত্র ও শ্রম', amount: 3200, date: '০৫ ডিসেম্বর' },
-    { id: 3, title: 'ইউরিয়া ও টিএসপি সার প্রয়োগ', category: 'সার', amount: 2450, date: '০৯ ডিসেম্বর' }
-  ]);
+  const [expenses, setExpenses] = useState<ExpenseEntry[]>(FALLBACK_EXPENSES);
+  const [khataSummary, setKhataSummary] = useState<KhataSummaryApi | null>(null);
   const [khataInput, setKhataInput] = useState('');
-
-  const handleAddExpense = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!khataInput.trim()) return;
-    const numMatch = khataInput.match(/\d+/);
-    const parsedAmount = numMatch ? parseInt(numMatch[0], 10) : 1000;
-    const cat = khataInput.includes('সার')
-      ? 'সার'
-      : khataInput.includes('বীজ')
-      ? 'বীজ'
-      : khataInput.includes('সেচ') || khataInput.includes('পানি')
-      ? 'সেচ'
-      : 'অন্যান্য কৃষি খরচ';
-
-    setExpenses((prev) => [
-      {
-        id: Date.now(),
-        title: khataInput,
-        category: cat,
-        amount: parsedAmount,
-        date: 'আজ'
-      },
-      ...prev
-    ]);
-    setKhataInput('');
-  };
+  const [khataSaving, setKhataSaving] = useState(false);
 
   // 5. BARC Smart Fertilizer Calculator State
   const [fertCrop, setFertCrop] = useState<'boro' | 'potato' | 'mustard'>('boro');
+  const [fertApiData, setFertApiData] = useState<FertilizerApiResponse | null>(null);
+
+  // 6. Crop Planner State
+  const [selectedSeason, setSelectedSeason] = useState<'Rabi' | 'Kharif-1' | 'Kharif-2'>('Rabi');
+
+  // 7. Community Pest Radar & AgriBazar State
+  const [outbreaks, setOutbreaks] = useState<RadarOutbreakApiItem[]>(FALLBACK_OUTBREAKS);
+  const [bazarPrices, setBazarPrices] = useState<BazarPriceApiItem[]>(FALLBACK_BAZAR_PRICES);
+  const [bazarSource, setBazarSource] = useState('কৃষি বিপণন অধিদপ্তর (DAM) মডেল');
+
+  // Check backend health on initial mount
+  useEffect(() => {
+    let active = true;
+    checkBackendHealth().then((ok) => {
+      if (active) setApiConnected(ok);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Fetch Weather, Radar, and Bazar whenever district changes
+  useEffect(() => {
+    let cancelled = false;
+    setWeatherLoading(true);
+
+    fetchWeather(profile.district)
+      .then((data) => {
+        if (!cancelled) {
+          setWeatherData(data);
+          setApiConnected(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setWeatherData(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setWeatherLoading(false);
+      });
+
+    fetchRadarOutbreaks(profile.district, 5)
+      .then((data) => {
+        if (!cancelled) {
+          setOutbreaks(data.outbreaks);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setOutbreaks(FALLBACK_OUTBREAKS);
+        }
+      });
+
+    fetchBazarPrices(profile.district)
+      .then((data) => {
+        if (!cancelled) {
+          setBazarPrices(data.prices);
+          setBazarSource(data.source);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBazarPrices(FALLBACK_BAZAR_PRICES);
+          setBazarSource('কৃষি বিপণন অধিদপ্তর (DAM) অফলাইন ডেমো');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.district]);
+
+  // Fetch Krishi Khata on mount and bigha change
+  useEffect(() => {
+    let cancelled = false;
+    fetchKhata(profile.bighaCount)
+      .then((res) => {
+        if (!cancelled) {
+          setExpenses(
+            res.entries.map((e) => ({
+              id: e.id,
+              title: e.title,
+              category: e.category,
+              amount: e.amount,
+              date: e.date_label
+            }))
+          );
+          setKhataSummary(res.summary);
+          setApiConnected(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setKhataSummary(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.bighaCount]);
+
+  // Fetch BARC Fertilizer calculation whenever crop, bigha, or soil type changes
+  useEffect(() => {
+    let cancelled = false;
+    fetchFertilizer(fertCrop, profile.bighaCount, profile.soilType)
+      .then((res) => {
+        if (!cancelled) {
+          setFertApiData(res);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFertApiData(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fertCrop, profile.bighaCount, profile.soilType]);
+
+  // Load AgriTube videos via backend API with guardrail & fallback
+  const loadAgriTube = useCallback(
+    async (query: string, category: AgriTubeCategory) => {
+      setTubeLoading(true);
+      try {
+        const res = await fetchAgriTube(query, category);
+        setTubeError('');
+        setTubeVideos(
+          res.videos.map((v) => ({
+            id: v.id,
+            title: v.title,
+            channel: v.channel,
+            category: v.category,
+            duration: v.duration
+          }))
+        );
+        setTubeSource(res.source);
+        if (res.videos.length > 0 && !res.videos.some((v) => v.id === activeVideoId)) {
+          setActiveVideoId(res.videos[0].id);
+        }
+        setApiConnected(true);
+      } catch (err) {
+        if (err instanceof ApiValidationError) {
+          // Preserve backend's HTTP 400 Bangla guardrail error message
+          setTubeError(err.message);
+          return;
+        }
+        // Offline / unreachable backend fallback
+        const agriKeywords = [
+          'ধান',
+          'ফসল',
+          'সার',
+          'রোগ',
+          'পোকা',
+          'মাটি',
+          'বীজ',
+          'চাষ',
+          'কৃষি',
+          'টমেটো',
+          'আলু',
+          'সবজি',
+          'rice',
+          'crop',
+          'soil',
+          'farming'
+        ];
+        const isAgri =
+          !query.trim() || agriKeywords.some((kw) => query.toLowerCase().includes(kw));
+        if (!isAgri) {
+          setTubeError(
+            'AgriTube গার্ডরেইল: শুধুমাত্র কৃষি, ফসল, মাটি ও রোগবালাই বিষয়ক ভিডিও অনুসন্ধান করা যাবে।'
+          );
+          return;
+        }
+        setTubeError('');
+        const filtered = FALLBACK_AGRI_VIDEOS.filter(
+          (v) => category === 'all' || v.category === category
+        );
+        setTubeVideos(filtered);
+        setTubeSource('Curated Offline Fallback');
+        if (filtered.length > 0 && !filtered.some((v) => v.id === activeVideoId)) {
+          setActiveVideoId(filtered[0].id);
+        }
+      } finally {
+        setTubeLoading(false);
+      }
+    },
+    [activeVideoId]
+  );
+
+  useEffect(() => {
+    void loadAgriTube(tubeSearch, tubeCategory);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tubeCategory]);
+
+  const handleTubeSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    void loadAgriTube(tubeSearch, tubeCategory);
+  };
+
+  const handleAddExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!khataInput.trim() || khataSaving) return;
+    const text = khataInput.trim();
+    const parsedAmount = extractNumberFromBanglaOrAscii(text) ?? 1000;
+    setKhataSaving(true);
+
+    try {
+      const res = await addKhataExpense(text, parsedAmount, profile.bighaCount);
+      setExpenses((prev) => [
+        {
+          id: res.entry.id,
+          title: res.entry.title,
+          category: res.entry.category,
+          amount: res.entry.amount,
+          date: res.entry.date_label
+        },
+        ...prev
+      ]);
+      setKhataSummary(res.summary);
+      setKhataInput('');
+      setApiConnected(true);
+    } catch {
+      // Offline graceful fallback
+      const cat = text.includes('সার')
+        ? 'সার'
+        : text.includes('বীজ')
+        ? 'বীজ'
+        : text.includes('সেচ') || text.includes('পানি')
+        ? 'সেচ'
+        : text.includes('যন্ত্র') || text.includes('শ্রম') || text.includes('চাষ')
+        ? 'যন্ত্র ও শ্রম'
+        : 'অন্যান্য কৃষি খরচ';
+
+      setExpenses((prev) => [
+        {
+          id: Date.now(),
+          title: text,
+          category: cat,
+          amount: parsedAmount,
+          date: 'আজ'
+        },
+        ...prev
+      ]);
+      setKhataSummary(null);
+      setKhataInput('');
+    } finally {
+      setKhataSaving(false);
+    }
+  };
+
   const fertPerBigha = {
     boro: { name: 'বোরো ধান (BRRI dhan89)', urea: 36, tsp: 14, mop: 18, gypsum: 12, zinc: 1.5 },
     potato: { name: 'আলু (BARI Alu-25)', urea: 42, tsp: 28, mop: 34, gypsum: 15, zinc: 2.0 },
     mustard: { name: 'সরিষা (BARI Sarisha-14)', urea: 28, tsp: 20, mop: 12, gypsum: 18, zinc: 1.0 }
   }[fertCrop];
-
-  // 6. Crop Planner State
-  const [selectedSeason, setSelectedSeason] = useState<'Rabi' | 'Kharif-1' | 'Kharif-2'>('Rabi');
 
   // Native Bangla TTS
   const speakBangla = (text: string) => {
@@ -219,7 +570,47 @@ export default function App() {
   };
 
   const generateLocalizedReply = (question: string) => {
-    return `${profile.name} ভাই, আপনার "${question}" প্রশ্নের প্রেক্ষিতে (${profile.district} অঞ্চলের ${profile.soilType} ও ${profile.landSize} জমির তথ্য অনুযায়ী): BARC গাইডলাইন অনুযায়ী সুষম সার প্রয়োগ করুন এবং আগামী ২৪ ঘণ্টায় বৃষ্টির সম্ভাবনা থাকায় এখন কীটনাশক স্প্রে করা থেকে বিরত থাকুন।`;
+    return `${profile.name} ভাই, আপনার "${question}" প্রশ্নের প্রেক্ষিতে (${profile.district} অঞ্চলের ${profile.soilType} ও ${profile.landSize} জমির তথ্য অনুযায়ী): BARC গাইডলাইন অনুযায়ী সুষম সার প্রয়োগ করুন এবং আবহাওয়ার অবস্থা দেখে স্প্রে বা সেচের সিদ্ধান্ত নিন।`;
+  };
+
+  const submitAssistantQuery = async (
+    question: string,
+    inputSource: string,
+    speakOutput = false
+  ) => {
+    setMessages((prev) => [...prev, { sender: 'user', text: question, source: inputSource }]);
+    setIsAssistantLoading(true);
+    try {
+      const res = await askAssistant({
+        question,
+        district: profile.district,
+        soil_type: profile.soilType,
+        land_size: profile.landSize
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: 'ai',
+          text: res.answer_bn,
+          source: `${res.mode} • ${res.sources[0] || 'BARC/DAE'}`
+        }
+      ]);
+      setApiConnected(true);
+      if (speakOutput) speakBangla(res.answer_bn);
+    } catch {
+      const fallbackReply = generateLocalizedReply(question);
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: 'ai',
+          text: fallbackReply,
+          source: 'BARC & DAE Offline Knowledge Base'
+        }
+      ]);
+      if (speakOutput) speakBangla(fallbackReply);
+    } finally {
+      setIsAssistantLoading(false);
+    }
   };
 
   const handleVoiceInput = () => {
@@ -237,13 +628,7 @@ export default function App() {
         recognition.onresult = (event: any) => {
           const spokenText = event.results[0][0].transcript;
           setIsListening(false);
-          const aiReply = generateLocalizedReply(spokenText);
-          setMessages((prev) => [
-            ...prev,
-            { sender: 'user', text: spokenText, source: 'Live Voice Input (bn-BD)' },
-            { sender: 'ai', text: aiReply, source: 'BARC & DAE Regional Guide' }
-          ]);
-          speakBangla(aiReply);
+          void submitAssistantQuery(spokenText, 'Live Voice Input (bn-BD)', true);
         };
 
         recognition.onerror = () => {
@@ -265,30 +650,64 @@ export default function App() {
     setTimeout(() => {
       setIsListening(false);
       const demoQ = 'আমার ধানের পাতা হলুদ হয়ে আগা শুকিয়ে যাচ্ছে, কী করব?';
-      const aiReply = `আপনার ${profile.district}-এর ${profile.soilType} ও বর্তমান আর্দ্র আবহাওয়া অনুযায়ী এটি "ব্যাকটেরিয়াল লিফ ব্লাইট" বা নাইট্রোজেনের অভাব হতে পারে। প্রথমে জমির পানি শুকিয়ে ৭ দিন পর বিঘাপ্রতি ৫ কেজি পটাশ সার উপরিপ্রয়োগ করুন।`;
-      setMessages((prev) => [
-        ...prev,
-        { sender: 'user', text: demoQ, source: 'Simulated Voice (bn-BD)' },
-        { sender: 'ai', text: aiReply, source: 'BRRI Rice Doctor & DAE Manual' }
-      ]);
-      speakBangla(aiReply);
-    }, 1000);
+      void submitAssistantQuery(demoQ, 'Simulated Voice (bn-BD)', true);
+    }, 800);
   };
 
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chatInput.trim()) return;
-    const q = chatInput;
+    if (!chatInput.trim() || isAssistantLoading) return;
+    const q = chatInput.trim();
     setChatInput('');
-    const aiReply = generateLocalizedReply(q);
-    setMessages((prev) => [
-      ...prev,
-      { sender: 'user', text: q, source: 'Text Input' },
-      { sender: 'ai', text: aiReply, source: 'BARC Fertilizer Recommendation Guide' }
-    ]);
+    void submitAssistantQuery(q, 'Text Input', false);
+  };
+
+  const handleLeafImageUpload = async (file: File) => {
+    if (!file) return;
+    setDoctorUploadError('');
+    setSelectedSample(null);
+    setIsScanning(true);
+    setScanResult(null);
+
+    const previewUrl = URL.createObjectURL(file);
+    setUploadedPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return previewUrl;
+    });
+
+    try {
+      const res = await diagnoseLeaf(file, doctorCropType);
+      setScanResult({
+        crop: res.crop,
+        disease: res.disease,
+        confidence: res.confidence,
+        severity: res.severity,
+        organic: res.organic,
+        chemical: res.chemical_advice,
+        safetyWarning: res.safety_warning_bn,
+        source: res.source,
+        lowConfidence: res.low_confidence
+      });
+      setApiConnected(true);
+    } catch (err) {
+      if (err instanceof ApiValidationError) {
+        setDoctorUploadError(err.message);
+      } else {
+        setDoctorUploadError(
+          'সার্ভার সংযোগ পাওয়া যায়নি—অফলাইন ডেমো দেখতে নিচের নমুনা পাতার যেকোনো একটি নির্বাচন করুন।'
+        );
+      }
+    } finally {
+      setIsScanning(false);
+    }
   };
 
   const runSimulatedScan = (cropKey: 'rice' | 'tomato' | 'potato') => {
+    setDoctorUploadError('');
+    setUploadedPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
     setSelectedSample(cropKey);
     setIsScanning(true);
     setScanResult(null);
@@ -322,12 +741,14 @@ export default function App() {
           confidence: 64,
           severity: 'প্রাথমিক (Mild — ১২% পাতা আক্রান্ত)',
           organic: 'নিশ্চিত হওয়ার জন্য নিকটস্থ উপ-সহকারী কৃষি কর্মকর্তার (SAAO) সাথে যোগাযোগ করুন।',
-          chemical: 'কনফিডেন্স ৭০%-এর নিচে হওয়ায় সরাসরি রাসায়নিক সুপারিশ স্থগিত রাখা হয়েছে।',
+          chemical: null,
+          safetyWarning:
+            'সতর্কতা: কনফিডেন্স ৭০%-এর নিচে হওয়ায় নিরাপত্তার স্বার্থে কোনো রাসায়নিক বালাইনাশক সুপারিশ স্থগিত রাখা হয়েছে। নিকটস্থ উপ-সহকারী কৃষি কর্মকর্তা (SAAO)-এর পরামর্শ নিন।',
           source: 'Safety Guardrail Triggered (<70% Confidence)',
           lowConfidence: true
         });
       }
-    }, 800);
+    }, 600);
   };
 
   const seasonPlans = {
@@ -395,9 +816,36 @@ export default function App() {
     { id: 'weather', label: 'আবহাওয়া', icon: CloudRain }
   ];
 
-  const totalExpense = expenses.reduce((sum, item) => sum + item.amount, 0);
-  const estimatedGrossRevenue = profile.bighaCount * 34000;
-  const netEstimatedProfit = estimatedGrossRevenue - totalExpense;
+  const totalExpense =
+    khataSummary?.total_expense ?? expenses.reduce((sum, item) => sum + item.amount, 0);
+  const estimatedGrossRevenue =
+    khataSummary?.estimated_gross_revenue ?? profile.bighaCount * 34000;
+  const netEstimatedProfit =
+    khataSummary?.net_estimated_profit ?? estimatedGrossRevenue - totalExpense;
+
+  const displayTemp = weatherData ? `${weatherData.temperature_c}°C` : '২৮°C';
+  const displayCondition = weatherData ? weatherData.condition_bn : 'ভারী বৃষ্টি';
+  const displayRainProb = weatherData ? `${weatherData.rain_probability_percent}%` : '৮০%';
+  const displayPrecip = weatherData ? `${weatherData.precipitation_mm} মি.মি.` : '৪৫ মি.মি.';
+  const displayWind = weatherData ? `${weatherData.wind_speed_kmh} কি.মি./ঘ.` : '১৮ কি.মি./ঘ.';
+  const displayHumidity = weatherData ? `${weatherData.humidity_percent}%` : '৮৪%';
+  const displayUnifiedAlert = weatherData
+    ? weatherData.unified_alert_bn
+    : `${profile.district} অঞ্চলে আগামী ২৪ ঘণ্টায় ভারী বৃষ্টির সম্ভাবনা আছে। আজ জমিতে সেচ ও কীটনাশক স্প্রে বন্ধ রাখুন।`;
+
+  const fertilizerCards = fertApiData
+    ? fertApiData.doses.map((d) => ({
+        name: d.name_bn,
+        kg: d.total_kg,
+        note: d.split_instruction_bn
+      }))
+    : [
+        { name: 'ইউরিয়া (Urea)', kg: fertPerBigha.urea * profile.bighaCount, note: '৩ কিস্তিতে উপরিপ্রয়োগ' },
+        { name: 'টিএসপি (TSP)', kg: fertPerBigha.tsp * profile.bighaCount, note: 'শেষ চাষের সময় সম্পূর্ণ' },
+        { name: 'এমওপি / পটাশ (MoP)', kg: fertPerBigha.mop * profile.bighaCount, note: '২ কিস্তিতে প্রয়োগ' },
+        { name: 'জিপসাম (Gypsum)', kg: fertPerBigha.gypsum * profile.bighaCount, note: 'জমি তৈরির সময়' },
+        { name: 'দস্তা / জিংক (Zinc)', kg: fertPerBigha.zinc * profile.bighaCount, note: 'চারা রোপণের আগে' }
+      ];
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col">
@@ -410,7 +858,7 @@ export default function App() {
           >
             <div className="bg-white px-2.5 py-1 rounded-xl shadow-sm border border-emerald-400/30 flex items-center justify-center">
               <img
-                src={"/logo.jpeg"}
+                src="/logo.jpeg"
                 alt="ANKURA AI Logo"
                 className="h-9 w-auto object-contain"
               />
@@ -425,13 +873,42 @@ export default function App() {
             </div>
           </div>
 
-          <button
-            onClick={() => setShowProfileModal(!showProfileModal)}
-            className="bg-emerald-800 hover:bg-emerald-700 px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-2 border border-emerald-600 transition shrink-0"
-          >
-            <User className="w-4 h-4 text-emerald-300" />
-            <span>{profile.name} ({profile.bighaCount} বিঘা)</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              title={
+                apiConnected
+                  ? 'FastAPI Backend Connected'
+                  : 'Running with local offline fallback data'
+              }
+              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                apiConnected
+                  ? 'bg-emerald-900/90 text-emerald-200 border-emerald-500/40'
+                  : 'bg-slate-800 text-slate-300 border-slate-600'
+              }`}
+            >
+              {apiConnected ? (
+                <>
+                  <Wifi className="w-3 h-3 text-emerald-400" />
+                  <span>Live API Connected</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="w-3 h-3 text-amber-400" />
+                  <span>Offline Demo Mode</span>
+                </>
+              )}
+            </span>
+
+            <button
+              onClick={() => setShowProfileModal(!showProfileModal)}
+              className="bg-emerald-800 hover:bg-emerald-700 px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-2 border border-emerald-600 transition shrink-0"
+            >
+              <User className="w-4 h-4 text-emerald-300" />
+              <span>
+                {profile.name} ({profile.bighaCount} বিঘা)
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Feature Pill Navigation Bar */}
@@ -555,10 +1032,19 @@ export default function App() {
                       <span className="text-xs text-emerald-200 flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5" /> {profile.district}
                       </span>
+                      {weatherData?.is_live && (
+                        <span className="text-[10px] bg-emerald-400/20 text-emerald-200 border border-emerald-400/30 px-2 py-0.5 rounded-full">
+                          Open-Meteo Live
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-baseline gap-3 mt-4">
-                      <span className="text-4xl sm:text-5xl font-bold">২৮°C</span>
-                      <span className="text-sm text-emerald-200">বৃষ্টির সম্ভাবনা ৮০% (৪৫ মি.মি.)</span>
+                      <span className="text-4xl sm:text-5xl font-bold">
+                        {weatherLoading ? '...' : displayTemp}
+                      </span>
+                      <span className="text-sm text-emerald-200">
+                        {displayCondition} • বৃষ্টির সম্ভাবনা {displayRainProb} ({displayPrecip})
+                      </span>
                     </div>
                   </div>
                   <CloudRain className="w-14 h-14 text-sky-300 shrink-0" />
@@ -567,7 +1053,7 @@ export default function App() {
                 <div className="mt-5 bg-amber-400/20 border border-amber-300/40 rounded-2xl p-3.5 text-xs sm:text-sm flex items-start gap-3">
                   <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
                   <span>
-                    <strong>Unified AI পরামর্শ ({profile.name}):</strong> {profile.district} অঞ্চলে আগামী ২৪ ঘণ্টায় ভারী বৃষ্টির সম্ভাবনা আছে। আজ জমিতে সেচ ও কীটনাশক স্প্রে বন্ধ রাখুন।
+                    <strong>Unified AI পরামর্শ ({profile.name}):</strong> {displayUnifiedAlert}
                   </span>
                 </div>
               </div>
@@ -745,9 +1231,10 @@ export default function App() {
                   />
                   <button
                     type="submit"
-                    className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5"
+                    disabled={tubeLoading}
+                    className="bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5"
                   >
-                    <Search className="w-4 h-4" /> খুঁজুন
+                    {tubeLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />} খুঁজুন
                   </button>
                 </form>
               </div>
@@ -768,7 +1255,7 @@ export default function App() {
                 ].map((cat) => (
                   <button
                     key={cat.id}
-                    onClick={() => setTubeCategory(cat.id as any)}
+                    onClick={() => setTubeCategory(cat.id as AgriTubeCategory)}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${
                       tubeCategory === cat.id
                         ? 'bg-red-600 text-white border-red-600'
@@ -792,43 +1279,41 @@ export default function App() {
                     allowFullScreen
                   />
                 </div>
-                <div className="p-4 text-white flex items-center justify-between text-xs">
+                <div className="p-4 text-white flex items-center justify-between text-xs gap-2 flex-wrap">
                   <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-full font-semibold">
-                    Verified Agri-Channel Only
+                    {tubeSource}
                   </span>
                   <span className="text-slate-400">No Distracting Recommendations</span>
                 </div>
               </div>
 
               <div className="lg:col-span-5 space-y-3">
-                {curatedAgriVideos
-                  .filter((v) => tubeCategory === 'all' || v.category === tubeCategory)
-                  .map((video) => (
-                    <div
-                      key={video.id}
-                      onClick={() => setActiveVideoId(video.id)}
-                      className={`p-4 rounded-2xl border cursor-pointer transition flex items-start gap-3 ${
-                        activeVideoId === video.id
-                          ? 'bg-red-50 border-red-400'
-                          : 'bg-white border-slate-200 hover:border-red-300'
-                      }`}
-                    >
-                      <img
-                        src={`https://img.youtube.com/vi/${video.id}/mqdefault.jpg`}
-                        alt={video.title}
-                        className="w-28 h-16 object-cover rounded-xl shrink-0 bg-slate-200"
-                      />
-                      <div className="space-y-1">
-                        <h4 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2">
-                          {video.title}
-                        </h4>
-                        <p className="text-[11px] text-emerald-700 font-semibold">{video.channel}</p>
-                        <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded text-slate-600">
-                          সময়: {video.duration}
-                        </span>
-                      </div>
+                {tubeVideos.map((video) => (
+                  <div
+                    key={video.id}
+                    onClick={() => setActiveVideoId(video.id)}
+                    className={`p-4 rounded-2xl border cursor-pointer transition flex items-start gap-3 ${
+                      activeVideoId === video.id
+                        ? 'bg-red-50 border-red-400'
+                        : 'bg-white border-slate-200 hover:border-red-300'
+                    }`}
+                  >
+                    <img
+                      src={`https://img.youtube.com/vi/${video.id}/mqdefault.jpg`}
+                      alt={video.title}
+                      className="w-28 h-16 object-cover rounded-xl shrink-0 bg-slate-200"
+                    />
+                    <div className="space-y-1">
+                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2">
+                        {video.title}
+                      </h4>
+                      <p className="text-[11px] text-emerald-700 font-semibold">{video.channel}</p>
+                      <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded text-slate-600">
+                        সময়: {video.duration}
+                      </span>
                     </div>
-                  ))}
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -842,64 +1327,56 @@ export default function App() {
                 <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                   <Store className="w-6 h-6 text-emerald-700" /> AgriBazar — দৈনিক পাইকারি বাজারদর ({profile.district})
                 </h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  কৃষি বিপণন অধিদপ্তর (DAM)-এর পাইকারি দর ও ৭ দিনের মূল্য প্রবণতা বিশ্লেষণ
-                </p>
+                <p className="text-xs text-slate-600 mt-0.5">{bazarSource}</p>
               </div>
               <span className="bg-emerald-100 text-emerald-900 text-xs font-bold px-3.5 py-1.5 rounded-full">
-                আপডেট: আজ সকাল ৯:০০টা
+                আপডেট: আজকের বাজারদর
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[
-                {
-                  crop: 'বোরো ধান (মিনিকেট / BRRI-89)',
-                  localPrice: '১,৩২০ টাকা / মণ',
-                  wholesalePrice: '১,৪৫০ টাকা / মণ',
-                  trend: '+৬.৫% বাড়তির দিকে',
-                  advice: '৩–৪ দিন অপেক্ষা করে সরাসরি পাইকারি আড়তে বিক্রি করলে মণে ১৩০ টাকা বেশি পাবেন।',
-                  badgeColor: 'bg-emerald-100 text-emerald-800'
-                },
-                {
-                  crop: 'আলু (ডায়মন্ড / কার্ডিনাল)',
-                  localPrice: '৩৮ টাকা / কেজি',
-                  wholesalePrice: '৪৪ টাকা / কেজি',
-                  trend: 'স্থিতিশীল (Stable)',
-                  advice: 'বর্তমান বাজারদর লাভজনক—পর্যায়ক্রমে হিমাগার থেকে বের করে বিক্রি শুরু করুন।',
-                  badgeColor: 'bg-sky-100 text-sky-800'
-                },
-                {
-                  crop: 'পাকা টমেটো (হাইব্রিড)',
-                  localPrice: '৪৫ টাকা / কেজি',
-                  wholesalePrice: '৫৬ টাকা / কেজি',
-                  trend: '+১২% চাহিদা বেশি',
-                  advice: 'ঢাকা ও বিভাগীয় পাইকারি বাজারে চাহিদা বেশি—সমবায় ট্রাকে পাঠালে সর্বোচ্চ লাভ হবে।',
-                  badgeColor: 'bg-amber-100 text-amber-800'
-                }
-              ].map((item, idx) => (
-                <div key={idx} className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
-                  <div className="flex justify-between items-start gap-2">
-                    <h3 className="font-bold text-slate-900 text-base">{item.crop}</h3>
-                    <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 ${item.badgeColor}`}>
-                      {item.trend}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200">
-                      <span className="text-slate-500 block">স্থানীয় হাট দর</span>
-                      <strong className="text-slate-900 text-sm">{item.localPrice}</strong>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+              {bazarPrices.map((item) => {
+                const badgeColor =
+                  item.trend_direction === 'up'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : item.trend_direction === 'down'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-sky-100 text-sky-800';
+                return (
+                  <div
+                    key={item.crop_key}
+                    className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4 flex flex-col justify-between"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex justify-between items-start gap-2">
+                        <h3 className="font-bold text-slate-900 text-sm">{item.crop_name_bn}</h3>
+                        <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 ${badgeColor}`}>
+                          {item.trend_label_bn}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5 text-xs">
+                        <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                          <span className="text-slate-500 block">স্থানীয় হাট</span>
+                          <strong className="text-slate-900 text-sm">
+                            {item.local_haat_price_bdt.toLocaleString()} ৳
+                          </strong>
+                          <span className="text-[10px] text-slate-500 block">{item.unit_bn}</span>
+                        </div>
+                        <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-200">
+                          <span className="text-emerald-700 block">পাইকারি আড়ত</span>
+                          <strong className="text-emerald-950 text-sm">
+                            {item.wholesale_price_bdt.toLocaleString()} ৳
+                          </strong>
+                          <span className="text-[10px] text-emerald-700 block">{item.unit_bn}</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-200">
-                      <span className="text-emerald-700 block">পাইকারি আড়ত দর</span>
-                      <strong className="text-emerald-950 text-sm">{item.wholesalePrice}</strong>
-                    </div>
+                    <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed">
+                      <strong>AI বিক্রয় পরামর্শ:</strong> {item.sell_hold_advice_bn}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed">
-                    <strong>AI বিক্রয় পরামর্শ:</strong> {item.advice}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -993,6 +1470,15 @@ export default function App() {
                   </div>
                 </div>
 
+                {khataSummary && (
+                  <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3 text-xs text-indigo-950 flex justify-between items-center">
+                    <span>{khataSummary.profit_status_bn}</span>
+                    <strong className="bg-white px-2.5 py-0.5 rounded-full border border-indigo-200">
+                      বিঘাপ্রতি খরচ: {khataSummary.cost_per_bigha.toLocaleString()} ৳
+                    </strong>
+                  </div>
+                )}
+
                 <form onSubmit={handleAddExpense} className="space-y-2.5 pt-2">
                   <label className="text-xs font-semibold text-slate-700 block">
                     নতুন খরচ যোগ করুন (যেমন: "পটাশ সার বাবদ ৯৫০ টাকা"):
@@ -1007,9 +1493,15 @@ export default function App() {
                     />
                     <button
                       type="submit"
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1"
+                      disabled={khataSaving}
+                      className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1"
                     >
-                      <PlusCircle className="w-4 h-4" /> যোগ
+                      {khataSaving ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <PlusCircle className="w-4 h-4" />
+                      )}{' '}
+                      যোগ
                     </button>
                   </div>
                 </form>
@@ -1062,7 +1554,7 @@ export default function App() {
                 ].map((c) => (
                   <button
                     key={c.id}
-                    onClick={() => setFertCrop(c.id as any)}
+                    onClick={() => setFertCrop(c.id as 'boro' | 'potato' | 'mustard')}
                     className={`px-4 py-2 rounded-xl text-xs font-bold border ${
                       fertCrop === c.id
                         ? 'bg-teal-700 text-white border-teal-700'
@@ -1076,13 +1568,7 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-center">
-              {[
-                { name: 'ইউরিয়া (Urea)', kg: fertPerBigha.urea * profile.bighaCount, note: '৩ কিস্তিতে উপরিপ্রয়োগ' },
-                { name: 'টিএসপি (TSP)', kg: fertPerBigha.tsp * profile.bighaCount, note: 'শেষ চাষের সময় সম্পূর্ণ' },
-                { name: 'এমওপি / পটাশ (MoP)', kg: fertPerBigha.mop * profile.bighaCount, note: '২ কিস্তিতে প্রয়োগ' },
-                { name: 'জিপসাম (Gypsum)', kg: fertPerBigha.gypsum * profile.bighaCount, note: 'জমি তৈরির সময়' },
-                { name: 'দস্তা / জিংক (Zinc)', kg: fertPerBigha.zinc * profile.bighaCount, note: 'চারা রোপণের আগে' }
-              ].map((f, i) => (
+              {fertilizerCards.map((f, i) => (
                 <div key={i} className="bg-teal-50/70 border border-teal-200 rounded-2xl p-4 space-y-1">
                   <span className="text-xs font-semibold text-teal-800 block">{f.name}</span>
                   <div className="text-2xl font-extrabold text-teal-950">{f.kg} কেজি</div>
@@ -1090,6 +1576,17 @@ export default function App() {
                 </div>
               ))}
             </div>
+
+            {fertApiData && (
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-700 space-y-1">
+                <div>
+                  <strong>মাটি সমন্বয় ({fertApiData.soil_type}):</strong> {fertApiData.soil_factor_note_bn}
+                </div>
+                <div>
+                  <strong>প্রয়োগ নির্দেশনা:</strong> {fertApiData.advisory_bn}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1105,25 +1602,33 @@ export default function App() {
               </p>
 
               <div className="space-y-3">
-                <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-xs space-y-1">
-                  <div className="flex justify-between font-bold text-red-900">
-                    <span>⚠️ ধানের বাদামি দাগ রোগ (Brown Spot)</span>
-                    <span>দূরত্ব: ২.৪ কি.মি. উত্তর</span>
+                {outbreaks.length === 0 ? (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-xs text-emerald-900">
+                    আপনার {profile.district} এলাকার ৫ কি.মি. ব্যাসার্ধে এই মুহূর্তে কোনো সক্রিয় রোগের প্রাদুর্ভাব রিপোর্ট হয়নি।
                   </div>
-                  <p className="text-slate-700">
-                    গত ২৪ ঘণ্টায় ৪টি জমিতে শনাক্ত হয়েছে। আগাম সতর্কতা হিসেবে জমির আইল পরিষ্কার রাখুন।
-                  </p>
-                </div>
-
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs space-y-1">
-                  <div className="flex justify-between font-bold text-amber-900">
-                    <span>⚠️ টমেটোর নাবি ধ্বসা (Late Blight)</span>
-                    <span>দূরত্ব: ৪.১ কি.মি. পূর্ব</span>
-                  </div>
-                  <p className="text-slate-700">
-                    কুয়াশাচ্ছন্ন আবহাওয়ায় দ্রুত ছড়াতে পারে—আগাম ছত্রাকনাশক প্রস্তুতি রাখুন।
-                  </p>
-                </div>
+                ) : (
+                  outbreaks.map((ob) => {
+                    const isHigh = ob.severity.includes('উচ্চ') || ob.confidence >= 90;
+                    return (
+                      <div
+                        key={ob.id}
+                        className={`${
+                          isHigh
+                            ? 'bg-red-50 border-red-200 text-red-900'
+                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                        } border rounded-2xl p-4 text-xs space-y-1`}
+                      >
+                        <div className="flex justify-between font-bold gap-2">
+                          <span>⚠️ {ob.disease}</span>
+                          <span className="shrink-0">
+                            দূরত্ব: {ob.distance_km} কি.মি. {ob.direction}
+                          </span>
+                        </div>
+                        <p className="text-slate-700">{ob.advisory_bn}</p>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
 
@@ -1210,11 +1715,17 @@ export default function App() {
                   </div>
                 </div>
               ))}
+              {isAssistantLoading && (
+                <div className="p-4 rounded-2xl text-xs bg-white border border-slate-200 text-emerald-800 mr-auto flex items-center gap-2 shadow-sm">
+                  <Loader2 className="w-4 h-4 animate-spin" /> BARC ও DAE তথ্যভাণ্ডার থেকে উত্তর তৈরি হচ্ছে...
+                </div>
+              )}
             </div>
 
             <div className="p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row gap-2.5">
               <button
                 onClick={handleVoiceInput}
+                disabled={isAssistantLoading}
                 className={`px-5 py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition shrink-0 ${
                   isListening ? 'bg-red-600 text-white animate-pulse' : 'bg-emerald-700 hover:bg-emerald-800 text-white'
                 }`}
@@ -1233,7 +1744,8 @@ export default function App() {
                 />
                 <button
                   type="submit"
-                  className="bg-slate-900 hover:bg-slate-800 text-white px-5 rounded-xl flex items-center justify-center gap-1.5 text-sm font-semibold"
+                  disabled={isAssistantLoading}
+                  className="bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white px-5 rounded-xl flex items-center justify-center gap-1.5 text-sm font-semibold"
                 >
                   <Send className="w-4 h-4" /> পাঠান
                 </button>
@@ -1249,7 +1761,76 @@ export default function App() {
               <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
                 <Camera className="w-5 h-5 text-amber-600" /> AI ফসল ডাক্তার (Leaf Diagnosis)
               </h2>
-              <div className="space-y-3">
+
+              {/* Real Image Upload Box */}
+              <div className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-700">ফসল নির্বাচন করুন:</label>
+                  <select
+                    value={doctorCropType}
+                    onChange={(e) => setDoctorCropType(e.target.value as 'rice' | 'tomato' | 'potato')}
+                    className="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800"
+                  >
+                    <option value="rice">ধান (Rice)</option>
+                    <option value="tomato">টমেটো (Tomato)</option>
+                    <option value="potato">আলু (Potato)</option>
+                  </select>
+                </div>
+
+                <label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingFile(true);
+                  }}
+                  onDragLeave={() => setIsDraggingFile(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingFile(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file) void handleLeafImageUpload(file);
+                  }}
+                  className={`flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed cursor-pointer transition text-center ${
+                    isDraggingFile
+                      ? 'border-emerald-600 bg-emerald-50'
+                      : 'border-amber-400 bg-white hover:bg-amber-50/50'
+                  }`}
+                >
+                  <Upload className="w-7 h-7 text-amber-600" />
+                  <span className="text-xs font-bold text-slate-800">
+                    পাতার আসল ছবি আপলোড বা ড্র্যাগ করুন
+                  </span>
+                  <span className="text-[11px] text-slate-500">JPG / PNG / WebP (Pillow + NumPy AI স্ক্যান)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleLeafImageUpload(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
+                {uploadedPreviewUrl && (
+                  <img
+                    src={uploadedPreviewUrl}
+                    alt="Uploaded leaf preview"
+                    className="w-full h-32 object-cover rounded-xl border border-slate-200"
+                  />
+                )}
+
+                {doctorUploadError && (
+                  <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs p-2.5 rounded-xl">
+                    {doctorUploadError}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-1 space-y-2.5">
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  অথবা দ্রুত ডেমো নমুনা দেখুন:
+                </p>
                 <button
                   onClick={() => runSimulatedScan('rice')}
                   className={`w-full p-4 rounded-2xl border text-left transition flex items-center justify-between ${
@@ -1295,7 +1876,7 @@ export default function App() {
               {!scanResult && !isScanning && (
                 <div className="bg-white border border-dashed border-slate-300 rounded-3xl p-10 text-center text-slate-500 space-y-2">
                   <Camera className="w-10 h-10 mx-auto text-slate-400" />
-                  <p className="text-sm font-semibold">বাম পাশ থেকে একটি নমুনা পাতা নির্বাচন করুন</p>
+                  <p className="text-sm font-semibold">বাম পাশ থেকে পাতার ছবি আপলোড করুন বা একটি নমুনা নির্বাচন করুন</p>
                 </div>
               )}
 
@@ -1322,6 +1903,16 @@ export default function App() {
                     </span>
                   </div>
 
+                  {scanResult.lowConfidence && scanResult.safetyWarning && (
+                    <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 text-xs sm:text-sm text-amber-950 flex items-start gap-2.5">
+                      <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <strong className="block mb-0.5">সেফটি গার্ডরেইল (&lt;70% কনফিডেন্স):</strong>
+                        <span>{scanResult.safetyWarning}</span>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="text-xs sm:text-sm bg-slate-50 p-3 rounded-2xl border border-slate-200">
                     <strong>তীব্রতা (Severity):</strong> {scanResult.severity}
                   </div>
@@ -1333,9 +1924,14 @@ export default function App() {
                     </div>
                     <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200">
                       <strong className="text-amber-900 block mb-1.5">২. অনুমোদিত ব্যবস্থাপনা:</strong>
-                      <p className="text-slate-700">{scanResult.chemical}</p>
+                      <p className="text-slate-700">
+                        {scanResult.chemical ??
+                          'কনফিডেন্স ৭০%-এর কম থাকায় বা রাসায়নিক প্রয়োজন না থাকায় কোনো রাসায়নিক বালাইনাশক সুপারিশ করা হয়নি (SAAO পরামর্শ নিন)।'}
+                      </p>
                     </div>
                   </div>
+
+                  <div className="text-[11px] text-slate-500 pt-1">সূত্র: {scanResult.source}</div>
                 </div>
               )}
             </div>
@@ -1402,26 +1998,30 @@ export default function App() {
             <div className="lg:col-span-5 bg-slate-900 text-white rounded-3xl p-6 shadow-md flex flex-col justify-between">
               <div className="flex justify-between items-start">
                 <div>
-                  <p className="text-xs text-slate-400">{profile.district}</p>
-                  <h2 className="text-2xl font-bold mt-1">২৮°C • ভারী বৃষ্টি</h2>
+                  <p className="text-xs text-slate-400">
+                    {profile.district} {weatherData ? `• ${weatherData.source}` : ''}
+                  </p>
+                  <h2 className="text-2xl font-bold mt-1">
+                    {displayTemp} • {displayCondition}
+                  </h2>
                 </div>
                 <CloudRain className="w-12 h-12 text-sky-400" />
               </div>
               <div className="grid grid-cols-3 gap-3 mt-6 text-center text-xs">
                 <div className="bg-white/10 rounded-2xl p-3">
                   <Droplets className="w-5 h-5 mx-auto text-sky-300 mb-1" />
-                  <span className="block text-slate-300">বৃষ্টিপাত</span>
-                  <strong>৪৫ মি.মি.</strong>
+                  <span className="block text-slate-300">বৃষ্টি ({displayRainProb})</span>
+                  <strong>{displayPrecip}</strong>
                 </div>
                 <div className="bg-white/10 rounded-2xl p-3">
                   <Wind className="w-5 h-5 mx-auto text-teal-300 mb-1" />
                   <span className="block text-slate-300">বাতাস</span>
-                  <strong>১৮ কি.মি./ঘ.</strong>
+                  <strong>{displayWind}</strong>
                 </div>
                 <div className="bg-white/10 rounded-2xl p-3">
                   <Sun className="w-5 h-5 mx-auto text-amber-300 mb-1" />
                   <span className="block text-slate-300">আর্দ্রতা</span>
-                  <strong>৮৪%</strong>
+                  <strong>{displayHumidity}</strong>
                 </div>
               </div>
             </div>
@@ -1433,7 +2033,9 @@ export default function App() {
                   <AlertTriangle className="w-5 h-5 text-amber-600" /> স্প্রে সতর্কতা (Spraying Alert)
                 </strong>
                 <p className="text-slate-700">
-                  আগামী ৬ ঘণ্টার মধ্যে বৃষ্টির সম্ভাবনা ৮০%। এখন বালাইনাশক স্প্রে করলে ওষুধ ধুয়ে নষ্ট হয়ে যাবে। আগামীকাল সকাল ৮টা–১১টার মধ্যে স্প্রে করুন।
+                  {weatherData
+                    ? weatherData.spraying_advice_bn
+                    : 'আগামী ৬ ঘণ্টার মধ্যে বৃষ্টির সম্ভাবনা ৮০%। এখন বালাইনাশক স্প্রে করলে ওষুধ ধুয়ে নষ্ট হয়ে যাবে। আগামীকাল সকাল ৮টা–১১টার মধ্যে স্প্রে করুন।'}
                 </p>
               </div>
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-xs sm:text-sm space-y-1.5">
@@ -1441,7 +2043,9 @@ export default function App() {
                   <CheckCircle2 className="w-5 h-5 text-emerald-600" /> সেচ ও নিষ্কাশন পরামর্শ
                 </strong>
                 <p className="text-slate-700">
-                  প্রাকৃতিক বৃষ্টিতে জমির আর্দ্রতা পূরণ হবে—সেচ পাম্প বন্ধ রাখুন এবং নিচু জমির অতিরিক্ত পানি বের হওয়ার নালা পরিষ্কার রাখুন।
+                  {weatherData
+                    ? weatherData.irrigation_advice_bn
+                    : 'প্রাকৃতিক বৃষ্টিতে জমির আর্দ্রতা পূরণ হবে—সেচ পাম্প বন্ধ রাখুন এবং নিচু জমির অতিরিক্ত পানি বের হওয়ার নালা পরিষ্কার রাখুন।'}
                 </p>
               </div>
             </div>
