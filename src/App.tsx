@@ -229,6 +229,73 @@ function extractNumberFromBanglaOrAscii(text: string): number | undefined {
   return Number.isFinite(val) && val > 0 ? val : undefined;
 }
 
+const AGRI_PHOTOS = {
+  farmerSpotlight:
+    'https://images.unsplash.com/photo-1759261158814-e5c651e30714?auto=format&fit=crop&w=1000&q=80',
+  riceLeafMacro:
+    'https://images.unsplash.com/photo-1772560658038-3fd9879945fd?auto=format&fit=crop&w=900&q=80',
+  aerialPaddy:
+    'https://images.unsplash.com/photo-1561255865-56dc164ab1de?auto=format&fit=crop&w=900&q=80'
+};
+
+function AgriPhoto({
+  src,
+  alt,
+  className = '',
+  fallbackVariant = 'paddy'
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  fallbackVariant?: 'farmer' | 'leaf' | 'paddy';
+}) {
+  const [hasError, setHasError] = useState(false);
+
+  if (hasError) {
+    return (
+      <div
+        role="img"
+        aria-label={alt}
+        className={`bg-gradient-to-br from-emerald-800 via-teal-800 to-emerald-950 flex items-center justify-center relative overflow-hidden ${className}`}
+      >
+        <svg
+          viewBox="0 0 240 120"
+          className="w-full h-full opacity-35 text-emerald-300"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M0 95 Q60 65 120 88 T240 78 L240 120 L0 120 Z"
+            fill="currentColor"
+          />
+          {fallbackVariant === 'farmer' && (
+            <circle cx="190" cy="28" r="14" fill="#FDE68A" fillOpacity="0.65" />
+          )}
+          {fallbackVariant === 'leaf' && (
+            <path
+              d="M70 90 C90 40, 150 30, 175 25 C165 65, 130 95, 70 90 Z"
+              stroke="#A7F3D0"
+              strokeWidth="2.5"
+              fill="#34D399"
+              fillOpacity="0.25"
+            />
+          )}
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setHasError(true)}
+      className={className}
+    />
+  );
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -1095,7 +1162,54 @@ export default function App() {
         {/* ==================== 1. DASHBOARD ==================== */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
+            {/* Top Hero Row: Farmer Spotlight + Live Weather & Unified AI Advisory */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Farmer Spotlight & Field Status Card */}
+              <div
+                onClick={() => setShowProfileModal(true)}
+                className="group lg:col-span-5 relative rounded-3xl overflow-hidden shadow-lg cursor-pointer min-h-[260px] flex flex-col justify-end border border-emerald-800/40"
+              >
+                <AgriPhoto
+                  src={AGRI_PHOTOS.farmerSpotlight}
+                  alt="Bangladeshi farmer in lush green paddy field"
+                  fallbackVariant="farmer"
+                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/90 via-emerald-950/35 to-black/15" />
+
+                {/* Top-right Live Telemetry Pill */}
+                <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-2 z-10">
+                  <span className="inline-flex items-center gap-1.5 backdrop-blur-md bg-emerald-950/75 text-white border border-white/15 px-3 py-1 rounded-full text-[11px] font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    Live Telemetry Active
+                  </span>
+                  <span className="backdrop-blur-md bg-black/40 text-emerald-100 border border-white/15 px-2.5 py-1 rounded-full text-[10px] font-medium">
+                    প্রোফাইল পরিবর্তন করুন
+                  </span>
+                </div>
+
+                {/* Glassmorphic Farmer Identity Overlay */}
+                <div className="relative z-10 m-4 backdrop-blur-md bg-emerald-950/75 text-white border border-white/15 rounded-2xl p-4 space-y-1.5">
+                  <div className="text-[11px] font-semibold text-emerald-300 tracking-wide">
+                    মাটির সাথী • আপনার ডিজিটাল কৃষি সহচর
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base sm:text-lg font-bold leading-snug">{profile.name}</h2>
+                    <span className="text-[11px] bg-emerald-400/20 text-emerald-200 border border-emerald-400/30 px-2.5 py-0.5 rounded-full font-semibold shrink-0">
+                      {profile.landSize}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-100">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-300" /> {profile.district}
+                    </span>
+                    <span className="text-emerald-300/60">•</span>
+                    <span>{profile.soilType}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Weather & Unified AI Advisory Card */}
               <div
                 onClick={() => setActiveTab('weather')}
                 className="lg:col-span-7 bg-gradient-to-br from-teal-900 via-emerald-900 to-emerald-950 text-white rounded-3xl p-6 shadow-lg cursor-pointer hover:shadow-xl transition flex flex-col justify-between"
@@ -1123,6 +1237,10 @@ export default function App() {
                         {displayCondition} • বৃষ্টির সম্ভাবনা {displayRainProb} ({displayPrecip})
                       </span>
                     </div>
+                    <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-emerald-100">
+                      <span className="bg-white/10 px-2.5 py-1 rounded-lg">বাতাস: {displayWind}</span>
+                      <span className="bg-white/10 px-2.5 py-1 rounded-lg">আর্দ্রতা: {displayHumidity}</span>
+                    </div>
                   </div>
                   <CloudRain className="w-14 h-14 text-sky-300 shrink-0" />
                 </div>
@@ -1134,70 +1252,89 @@ export default function App() {
                   </span>
                 </div>
               </div>
+            </div>
 
-              <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setActiveTab('assistant')}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setActiveTab('assistant');
-                    }
-                  }}
-                  className="group bg-white border-2 border-emerald-600 rounded-3xl p-5 text-left shadow-sm hover:bg-emerald-50/70 hover:shadow-md transition-all duration-300 cursor-pointer space-y-3"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="relative bg-emerald-100 w-12 h-12 rounded-2xl flex items-center justify-center text-emerald-700 shrink-0">
-                      <span className="absolute inset-0 rounded-2xl border-2 border-emerald-400/70 ankura-mic-ring pointer-events-none" />
-                      <Mic className="w-6 h-6 relative z-10" />
-                    </div>
-                    <div className="flex-1">
-                      <h3 className="font-bold text-slate-900 text-base">AI কৃষি অ্যাসিস্ট্যান্ট</h3>
-                      <p className="text-xs text-slate-600 mt-0.5">বাংলায় কথা বলে কৃষি পরামর্শ নিন</p>
-                    </div>
-                    <ArrowRight className="w-5 h-5 text-emerald-700 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {quickAskPrompts.map((prompt) => (
-                      <button
-                        key={prompt}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleQuickAskPrompt(prompt);
-                        }}
-                        className="text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-700 hover:text-white text-emerald-900 border border-emerald-200 px-2.5 py-1 rounded-full transition"
-                      >
-                        {prompt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('doctor')}
-                  className="group bg-white border-2 border-amber-500 rounded-3xl p-5 text-left shadow-sm hover:bg-amber-50/70 hover:shadow-md transition-all duration-300 flex items-center gap-4"
-                >
-                  <div className="relative bg-amber-100 w-12 h-12 rounded-2xl flex items-center justify-center text-amber-700 shrink-0 overflow-hidden">
-                    {/* Scan-frame corner brackets */}
-                    <span className="absolute top-1.5 left-1.5 w-2 h-2 border-t-2 border-l-2 border-amber-600/80 rounded-tl-sm transition-transform duration-300 group-hover:scale-110" />
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 border-t-2 border-r-2 border-amber-600/80 rounded-tr-sm transition-transform duration-300 group-hover:scale-110" />
-                    <span className="absolute bottom-1.5 left-1.5 w-2 h-2 border-b-2 border-l-2 border-amber-600/80 rounded-bl-sm transition-transform duration-300 group-hover:scale-110" />
-                    <span className="absolute bottom-1.5 right-1.5 w-2 h-2 border-b-2 border-r-2 border-amber-600/80 rounded-br-sm transition-transform duration-300 group-hover:scale-110" />
-                    <span className="ankura-scan-line absolute inset-x-2 h-0.5 bg-amber-600/80 opacity-0 rounded-full pointer-events-none" />
-                    <Camera className="w-6 h-6 relative z-10" />
+            {/* Interactive AI Action Cards Row */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* AI Assistant Card with Mic Pulse Ring & Quick-Ask Prompts */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setActiveTab('assistant')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveTab('assistant');
+                  }
+                }}
+                className="group bg-white border-2 border-emerald-600 rounded-3xl p-5 text-left shadow-sm hover:bg-emerald-50/70 hover:shadow-md transition-all duration-300 cursor-pointer flex flex-col justify-between space-y-3"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="relative bg-emerald-100 w-12 h-12 rounded-2xl flex items-center justify-center text-emerald-700 shrink-0">
+                    <span className="absolute inset-0 rounded-2xl border-2 border-emerald-400/70 ankura-mic-ring pointer-events-none" />
+                    <Mic className="w-6 h-6 relative z-10" />
                   </div>
                   <div className="flex-1">
-                    <h3 className="font-bold text-slate-900 text-base">AI ফসল ডাক্তার</h3>
-                    <p className="text-xs text-slate-600 mt-0.5">পাতার ছবি দিয়ে রোগ ও প্রতিকার জানুন</p>
+                    <h3 className="font-bold text-slate-900 text-base">AI কৃষি অ্যাসিস্ট্যান্ট</h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      বাংলায় কথা বলে BARC & DAE ভিত্তিক কৃষি পরামর্শ নিন
+                    </p>
                   </div>
-                  <ArrowRight className="w-5 h-5 text-amber-600 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
-                </button>
+                  <ArrowRight className="w-5 h-5 text-emerald-700 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {quickAskPrompts.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleQuickAskPrompt(prompt);
+                      }}
+                      className="text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-700 hover:text-white text-emerald-900 border border-emerald-200 px-2.5 py-1 rounded-full transition"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {/* AI Crop Doctor Card with Rice Leaf Macro Photo + Hover Scan-Frame */}
+              <button
+                type="button"
+                onClick={() => setActiveTab('doctor')}
+                className="group bg-white border-2 border-amber-500 rounded-3xl p-4 sm:p-5 text-left shadow-sm hover:bg-amber-50/70 hover:shadow-md transition-all duration-300 flex items-center gap-4 overflow-hidden"
+              >
+                <div className="relative w-24 h-20 sm:w-28 sm:h-22 rounded-2xl overflow-hidden shrink-0 border border-amber-200 bg-emerald-950">
+                  <AgriPhoto
+                    src={AGRI_PHOTOS.riceLeafMacro}
+                    alt="Healthy green rice leaf macro preview"
+                    fallbackVariant="leaf"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/15" />
+                  {/* Scan-frame corner brackets & sweep */}
+                  <span className="absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t-2 border-l-2 border-amber-300 rounded-tl-sm transition-transform duration-300 group-hover:scale-110" />
+                  <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t-2 border-r-2 border-amber-300 rounded-tr-sm transition-transform duration-300 group-hover:scale-110" />
+                  <span className="absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b-2 border-l-2 border-amber-300 rounded-bl-sm transition-transform duration-300 group-hover:scale-110" />
+                  <span className="absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b-2 border-r-2 border-amber-300 rounded-br-sm transition-transform duration-300 group-hover:scale-110" />
+                  <span className="ankura-scan-line absolute inset-x-2 top-1/2 h-0.5 bg-amber-300 opacity-0 rounded-full pointer-events-none" />
+                  <div className="absolute bottom-1.5 right-2 bg-amber-500 text-white p-1 rounded-lg shadow">
+                    <Camera className="w-3.5 h-3.5" />
+                  </div>
+                </div>
+                <div className="flex-1">
+                  <span className="inline-block text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full mb-1">
+                    Pillow + NumPy AI Scan
+                  </span>
+                  <h3 className="font-bold text-slate-900 text-base">AI ফসল ডাক্তার</h3>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    পাতার ছবি আপলোড করে রোগ, তীব্রতা ও নিরাপদ প্রতিকার জানুন
+                  </p>
+                </div>
+                <ArrowRight className="w-5 h-5 text-amber-600 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
+              </button>
             </div>
 
             {/* Quick Access Grid for All 6 Smart Modules */}
@@ -1260,27 +1397,38 @@ export default function App() {
 
                 <div
                   onClick={() => setActiveTab('satellite')}
-                  className="group bg-white border border-slate-200 rounded-2xl p-5 shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-emerald-400/70 space-y-2.5 flex flex-col justify-between"
+                  className="group bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-emerald-400/70 flex flex-col justify-between"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="bg-sky-100 text-sky-700 p-2.5 rounded-xl">
-                        <Satellite className="w-5 h-5" />
+                  <div className="relative h-24 w-full overflow-hidden bg-emerald-950">
+                    <AgriPhoto
+                      src={AGRI_PHOTOS.aerialPaddy}
+                      alt="Aerial lush green rice paddy field"
+                      fallbackVariant="paddy"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900/75 via-slate-900/20 to-transparent" />
+                    <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between">
+                      <span className="bg-sky-100/95 text-sky-800 p-1.5 rounded-lg shadow-sm">
+                        <Satellite className="w-4 h-4" />
                       </span>
-                      <span className="text-[11px] font-bold bg-sky-50 text-sky-700 px-2.5 py-0.5 rounded-full">
+                      <span className="text-[11px] font-bold backdrop-blur-sm bg-sky-950/75 text-sky-200 border border-sky-400/30 px-2.5 py-0.5 rounded-full">
                         Sentinel-2 NDVI
                       </span>
                     </div>
-                    <h3 className="font-bold text-slate-900">Satellite Field Health Watch</h3>
-                    <p className="text-xs text-slate-600">
-                      স্যাটেলাইট ইমেজ দিয়ে খালি চোখে ধরার আগেই ফসলের চাপ ও পানির ঘাটতি শনাক্ত।
-                    </p>
                   </div>
-                  <div className="pt-1 flex items-center justify-between">
-                    <span className="text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200 px-2.5 py-0.5 rounded-full">
-                      জমির স্বাস্থ্য: ৭৮% (NDVI)
-                    </span>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 transition-transform duration-300 group-hover:translate-x-1" />
+                  <div className="p-5 pt-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
+                    <div className="space-y-1.5">
+                      <h3 className="font-bold text-slate-900">Satellite Field Health Watch</h3>
+                      <p className="text-xs text-slate-600">
+                        স্যাটেলাইট ইমেজ দিয়ে খালি চোখে ধরার আগেই ফসলের চাপ ও পানির ঘাটতি শনাক্ত।
+                      </p>
+                    </div>
+                    <div className="pt-1 flex items-center justify-between">
+                      <span className="text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200 px-2.5 py-0.5 rounded-full">
+                        জমির স্বাস্থ্য: ৭৮% (NDVI)
+                      </span>
+                      <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 transition-transform duration-300 group-hover:translate-x-1" />
+                    </div>
                   </div>
                 </div>
 
