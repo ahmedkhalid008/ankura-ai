@@ -1,10 +1,18 @@
 /**
  * Typed FastAPI client for ANKURA AI backend.
- * Uses VITE_API_BASE_URL when configured, defaulting to http://127.0.0.1:8000.
+ * Uses VITE_API_BASE_URL when configured; otherwise uses localhost in local dev
+ * and the Render FastAPI deployment in production.
  */
 
+const DEFAULT_API_BASE_URL =
+  typeof window !== 'undefined' &&
+  window.location.hostname !== 'localhost' &&
+  window.location.hostname !== '127.0.0.1'
+    ? 'https://ankura-ai-backend.onrender.com'
+    : 'http://127.0.0.1:8000';
+
 export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+  import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
 ).replace(/\/+$/, '');
 
 export class ApiValidationError extends Error {
@@ -161,7 +169,7 @@ export function askAssistant(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     },
-    15000
+    65000
   );
 }
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 
 import {
   Mic,
@@ -317,7 +317,10 @@ export default function App() {
   // 1. AI Assistant State
   const [chatInput, setChatInput] = useState('');
   const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
   const [isAssistantLoading, setIsAssistantLoading] = useState(false);
+  const recognitionRef = useRef<any>(null);
+  const transcriptRef = useRef('');
   const [messages, setMessages] = useState([
     {
       sender: 'ai',
@@ -325,6 +328,16 @@ export default function App() {
       source: 'BARC & DAE Knowledge Base'
     }
   ]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setMessages((prev) => {
@@ -636,15 +649,12 @@ export default function App() {
     }
   };
 
-  const generateLocalizedReply = (question: string) => {
-    return `${profile.name} ভাই, আপনার "${question}" প্রশ্নের প্রেক্ষিতে (${profile.district} অঞ্চলের ${profile.soilType} ও ${profile.landSize} জমির তথ্য অনুযায়ী): BARC গাইডলাইন অনুযায়ী সুষম সার প্রয়োগ করুন এবং আবহাওয়ার অবস্থা দেখে স্প্রে বা সেচের সিদ্ধান্ত নিন।`;
-  };
-
-  const submitAssistantQuery = async (
+  const handleAskAssistant = async (
     question: string,
     inputSource: string,
     speakOutput = false
   ) => {
+    setVoiceError('');
     setMessages((prev) => [...prev, { sender: 'user', text: question, source: inputSource }]);
     setIsAssistantLoading(true);
     try {
@@ -654,71 +664,123 @@ export default function App() {
         soil_type: profile.soilType,
         land_size: profile.landSize
       });
+      const sourceLabel =
+        res.sources && res.sources.length > 0
+          ? `${res.mode} • ${res.sources.join(', ')}`
+          : res.mode;
       setMessages((prev) => [
         ...prev,
         {
           sender: 'ai',
           text: res.answer_bn,
-          source: `${res.mode} • ${res.sources[0] || 'BARC/DAE'}`
+          source: sourceLabel
         }
       ]);
       setApiConnected(true);
       if (speakOutput) speakBangla(res.answer_bn);
-    } catch {
-      const fallbackReply = generateLocalizedReply(question);
+    } catch (err) {
+      const detailMsg =
+        err instanceof Error && err.message ? ` (${err.message})` : '';
       setMessages((prev) => [
         ...prev,
         {
           sender: 'ai',
-          text: fallbackReply,
-          source: 'BARC & DAE Offline Knowledge Base'
+          text: `দুঃখিত, এই মুহূর্তে লাইভ AI কৃষি সার্ভারে সংযোগ স্থাপন করা যায়নি${detailMsg}। সার্ভারটি জেগে উঠতে কিছু সময় লাগতে পারে—অনুগ্রহ করে কয়েক সেকেন্ড পর আবার চেষ্টা করুন।`,
+          source: 'সার্ভার সংযোগ ত্রুটি (Retry)'
         }
       ]);
-      if (speakOutput) speakBangla(fallbackReply);
+      setApiConnected(false);
     } finally {
       setIsAssistantLoading(false);
     }
   };
 
   const handleVoiceInput = () => {
-    const SpeechRecognition =
-      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
-      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).webkitSpeechRecognition;
+    setVoiceError('');
 
-    if (SpeechRecognition) {
+    if (isListening && recognitionRef.current) {
       try {
-        const recognition = new SpeechRecognition();
-        recognition.lang = 'bn-BD';
-        recognition.interimResults = false;
-        setIsListening(true);
-
-        recognition.onresult = (event: any) => {
-          const spokenText = event.results[0][0].transcript;
-          setIsListening(false);
-          void submitAssistantQuery(spokenText, 'Live Voice Input (bn-BD)', true);
-        };
-
-        recognition.onerror = () => {
-          setIsListening(false);
-          runFallbackVoiceDemo();
-        };
-        recognition.onend = () => setIsListening(false);
-        recognition.start();
-        return;
+        recognitionRef.current.stop();
       } catch {
         setIsListening(false);
       }
+      return;
     }
-    runFallbackVoiceDemo();
-  };
 
-  const runFallbackVoiceDemo = () => {
-    setIsListening(true);
-    setTimeout(() => {
+    const SpeechRecognitionCtor =
+      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any })
+        .SpeechRecognition ||
+      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any })
+        .webkitSpeechRecognition;
+
+    if (!SpeechRecognitionCtor) {
+      setVoiceError(
+        'আপনার ব্রাউজার বাংলা ভয়েস রিকগনিশন (SpeechRecognition) সমর্থন করে না। অনুগ্রহ করে নিচের বক্সে লিখে আপনার প্রশ্ন পাঠান।'
+      );
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognitionCtor();
+      recognition.lang = 'bn-BD';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognitionRef.current = recognition;
+      transcriptRef.current = '';
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setVoiceError('');
+      };
+
+      recognition.onresult = (event: any) => {
+        let combined = '';
+        for (let i = 0; i < event.results.length; i += 1) {
+          combined += event.results[i][0]?.transcript || '';
+          if (i < event.results.length - 1) combined += ' ';
+        }
+        const cleaned = combined.trim();
+        transcriptRef.current = cleaned;
+        setChatInput(cleaned);
+      };
+
+      recognition.onerror = (event: any) => {
+        setIsListening(false);
+        const errCode = event?.error;
+        if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+          setVoiceError(
+            'মাইক্রোফোন ব্যবহারের অনুমতি পাওয়া যায়নি। ব্রাউজার সেটিংস থেকে মাইক্রোফোন অনুমতি দিন অথবা লিখে প্রশ্ন করুন।'
+          );
+        } else if (errCode === 'no-speech') {
+          setVoiceError(
+            'কোনো কথা শোনা যায়নি। মাইক্রোফোন বাটনে চাপ দিয়ে স্পষ্টভাবে বাংলায় বলুন অথবা লিখে প্রশ্ন করুন।'
+          );
+        } else {
+          setVoiceError(
+            'ভয়েস রেকর্ডিংয়ে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন অথবা নিচের বক্সে লিখে পাঠান।'
+          );
+        }
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+        const spokenText = transcriptRef.current.trim();
+        transcriptRef.current = '';
+        if (spokenText) {
+          setChatInput('');
+          void handleAskAssistant(spokenText, 'Live Voice Input (bn-BD)', true);
+        }
+      };
+
+      recognition.start();
+    } catch {
       setIsListening(false);
-      const demoQ = 'আমার ধানের পাতা হলুদ হয়ে আগা শুকিয়ে যাচ্ছে, কী করব?';
-      void submitAssistantQuery(demoQ, 'Simulated Voice (bn-BD)', true);
-    }, 800);
+      recognitionRef.current = null;
+      setVoiceError(
+        'মাইক্রোফোন চালু করা যায়নি। অনুগ্রহ করে নিচের বক্সে লিখে আপনার প্রশ্ন পাঠান।'
+      );
+    }
   };
 
   const handleSendChat = (e: React.FormEvent) => {
@@ -726,7 +788,7 @@ export default function App() {
     if (!chatInput.trim() || isAssistantLoading) return;
     const q = chatInput.trim();
     setChatInput('');
-    void submitAssistantQuery(q, 'Text Input', false);
+    void handleAskAssistant(q, 'Text Input', false);
   };
 
   const handleLeafImageUpload = async (file: File) => {
@@ -934,7 +996,7 @@ export default function App() {
 
   const handleQuickAskPrompt = (prompt: string) => {
     setActiveTab('assistant');
-    void submitAssistantQuery(prompt, 'Quick Prompt Chip', false);
+    void handleAskAssistant(prompt, 'Quick Prompt Chip', false);
   };
 
   const tickerItems = [
@@ -2023,22 +2085,42 @@ export default function App() {
                 </div>
               ))}
               {isAssistantLoading && (
-                <div className="p-4 rounded-2xl text-xs bg-white border border-slate-200 text-emerald-800 mr-auto flex items-center gap-2 shadow-sm">
-                  <Loader2 className="w-4 h-4 animate-spin" /> BARC ও DAE তথ্যভাণ্ডার থেকে উত্তর তৈরি হচ্ছে...
+                <div className="p-4 rounded-2xl text-xs bg-white border border-emerald-200 text-emerald-900 mr-auto flex items-center gap-2.5 shadow-sm max-w-[85%]">
+                  <Loader2 className="w-4 h-4 animate-spin text-emerald-700 shrink-0" />
+                  <span>AI কৃষি বিশেষজ্ঞ উত্তর তৈরি করছেন...</span>
                 </div>
               )}
             </div>
 
+            {voiceError && (
+              <div className="px-4 py-2 bg-amber-50 border-t border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>{voiceError}</span>
+              </div>
+            )}
+
             <div className="p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row gap-2.5">
               <button
+                type="button"
                 onClick={handleVoiceInput}
                 disabled={isAssistantLoading}
                 className={`px-5 py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition shrink-0 ${
-                  isListening ? 'bg-red-600 text-white animate-pulse' : 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                  isListening
+                    ? 'bg-red-600 hover:bg-red-700 text-white'
+                    : 'bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white'
                 }`}
               >
-                <Mic className="w-4 h-4" />
-                {isListening ? 'শুনছি... বাংলায় বলুন' : 'বাংলায় কথা বলুন (Voice)'}
+                {isListening ? (
+                  <>
+                    <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse shrink-0" />
+                    <span>শুনছি... কথা বলুন (থামাতে চাপুন)</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-4 h-4" />
+                    <span>বাংলায় কথা বলুন (Voice)</span>
+                  </>
+                )}
               </button>
 
               <form onSubmit={handleSendChat} className="flex-1 flex gap-2">
